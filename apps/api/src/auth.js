@@ -61,9 +61,14 @@ export function requireCompany(c) {
   return cid;
 }
 
-// Is user allowed to approve? admin, hr, branch manager, accountant (not employees)
+// Is user allowed to approve? CEO, admin, hr, branch manager, accountant (not employees)
 export function canApprove(role) {
-  return ['company_admin', 'hr_manager', 'branch_manager', 'accountant'].includes(role);
+  return ['ceo', 'company_admin', 'hr_manager', 'branch_manager', 'accountant'].includes(role);
+}
+
+// Owner / partner level access (CEO, company admin, platform admin)
+export function isOwnerRole(role) {
+  return ['ceo', 'company_admin', 'superadmin'].includes(role);
 }
 
 export function employeeForUser(user) {

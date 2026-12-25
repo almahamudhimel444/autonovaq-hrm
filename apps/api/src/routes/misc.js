@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, dhakaDate, dhakaMonth, toMinor } from '../util.js';
-import { employeeForUser, canApprove } from '../auth.js';
+import { employeeForUser, canApprove, isOwnerRole } from '../auth.js';
 
 const misc = new Hono();
 
@@ -27,7 +27,7 @@ misc.post('/expenses', async (c) => {
   if (!target) return c.json({ error: 'Employee not found' }, 404);
   // Owner / partner (company admin) expenses need no approval. The owner can also
   // give an employee permission (expense_auto_approve), then that employee's expenses need no approval.
-  const owner = ['company_admin', 'superadmin'].includes(user.role);
+  const owner = isOwnerRole(user.role);
   const auto = owner || !!target.expense_auto_approve;
   const now = nowIso();
   const r = run('INSERT INTO expense_requests (company_id, employee_id, category, amount_minor, expense_date, description, status, decided_by, decided_at, decision_note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -281,7 +281,7 @@ misc.post('/reports/run', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const ds = DATASETS[b.type];
   if (!ds) return c.json({ error: 'Unknown report type' }, 400);
-  if (b.type === 'payroll' && !['company_admin', 'accountant', 'hr_manager'].includes(user.role)) {
+  if (b.type === 'payroll' && !['ceo', 'company_admin', 'accountant', 'hr_manager'].includes(user.role)) {
     return c.json({ error: 'Salary reports require explicit permission' }, 403);
   }
   let sql = ds.sql;

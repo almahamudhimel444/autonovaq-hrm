@@ -70,7 +70,7 @@ export default function AppLayout({ children }) {
 
   useEffect(() => { setMenuOpen(false); }, [pathname]);
 
-  const isAdmin = user && ['company_admin', 'hr_manager', 'branch_manager', 'accountant'].includes(user.role);
+  const isAdmin = user && ['ceo', 'company_admin', 'hr_manager', 'branch_manager', 'accountant'].includes(user.role);
   useEffect(() => {
     if (!isAdmin) return;
     api('/approvals').then((rows) => {
@@ -83,7 +83,14 @@ export default function AppLayout({ children }) {
     router.replace('/login');
   }
 
-  const nav = isAdmin ? ADMIN_NAV : EMPLOYEE_NAV;
+  const showCeoPanel = user && ['ceo', 'company_admin'].includes(user.role);
+  const nav = isAdmin
+    ? [
+        ADMIN_NAV[0],
+        ...(showCeoPanel ? [{ group: 'navExec', items: [['ceoPanel', '/app/ceo', '👔']] }] : []),
+        ...ADMIN_NAV.slice(1),
+      ]
+    : EMPLOYEE_NAV;
   const initials = (user?.name || 'U').split(' ').map((x) => x[0]).slice(0, 2).join('').toUpperCase();
 
   return (

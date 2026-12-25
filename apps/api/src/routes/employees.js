@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, toMinor, dhakaDate, getSetting } from '../util.js';
-import { hashPassword, employeeForUser, canApprove } from '../auth.js';
+import { hashPassword, employeeForUser, canApprove, isOwnerRole } from '../auth.js';
 
 const employees = new Hono();
 
@@ -149,7 +149,7 @@ employees.post('/employees', async (c) => {
       b.nid_number || null, b.nid_front_url || null, b.nid_back_url || null,
       b.blood_group || null, b.emergency_name || null, b.emergency_relation || null,
       b.permanent === undefined ? 1 : (b.permanent ? 1 : 0),
-      (b.expense_auto_approve && ['company_admin', 'superadmin'].includes(c.get('user').role)) ? 1 : 0, nowIso()
+      (b.expense_auto_approve && isOwnerRole(c.get('user').role)) ? 1 : 0, nowIso()
     );
     const empId = r.id;
     let userId = null;
@@ -183,7 +183,7 @@ employees.patch('/employees/:id', async (c) => {
   const existing = get('SELECT * FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', id, cid);
   if (!existing) return c.json({ error: 'Employee not found' }, 404);
   const b = await c.req.json().catch(() => ({}));
-  if (b.expense_auto_approve !== undefined && !['company_admin', 'superadmin'].includes(c.get('user').role)) {
+  if (b.expense_auto_approve !== undefined && !isOwnerRole(c.get('user').role)) {
     return c.json({ error: 'Only the owner or company admin can change expense auto-approval' }, 403);
   }
   for (const f of ['permanent', 'expense_auto_approve']) {

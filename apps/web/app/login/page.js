@@ -48,7 +48,7 @@ export default function LoginPage() {
         <form onSubmit={submit}>
           <div className="field">
             <label>{t('email')}</label>
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@autonovaq.com" />
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="saikat@autonovaq.com" />
           </div>
           <div className="field">
             <label>{t('password')}</label>
@@ -60,9 +60,11 @@ export default function LoginPage() {
         </form>
         <div className="auth-note">
           <b>{t('demoAccounts')}:</b><br />
-          admin@autonovaq.com / admin123<br />
-          employee@autonovaq.com / emp123<br />
-          superadmin@autonovaq.com / super123
+          saikat@autonovaq.com / ceo123 (CEO)<br />
+          shahadat@autonovaq.com / admin123 (CTO)<br />
+          rokknuzzaman@autonovaq.com / admin123 (CMO)<br />
+          rasel@autonovaq.com / emp123 (Employee)<br />
+          superadmin@autonovaq.com / super123 (Super Admin)
         </div>
         <p style={{ marginTop: 14, fontSize: 13, color: 'var(--muted)' }}>
           {t('noAccount')} <Link href="/register" style={{ color: 'var(--teal)', fontWeight: 600 }}>{t('register')}</Link>

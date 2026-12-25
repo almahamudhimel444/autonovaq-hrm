@@ -188,6 +188,18 @@ const en = {
   // expenses
   autoApproveNote: 'Owner / partner expenses are approved automatically. Employees with owner permission also need no approval.',
   autoApproved: 'Auto-approved',
+  // CEO panel
+  navExec: 'Executive', ceoPanel: 'CEO Panel', ceoTitle: 'CEO Panel',
+  ceoSubtitle: 'Company-wide overview for the CEO and management.',
+  ceoOnProbation: 'On probation', ceoUnmarked: 'Not marked', ceoPendingByType: 'Pending approvals by type',
+  ceoPayrollThisMonth: 'Payroll this month', ceoBonusApproved: 'Bonus approved', ceoExpenseThisMonth: 'Expenses this month',
+  ceoAdvanceApproved: 'Advances approved', ceoLoanOutstanding: 'Loan outstanding', ceoBudget: 'Bonus budget',
+  ceoByDesignation: 'Headcount by designation', ceoByBranch: 'Headcount by branch',
+  ceoEngagement: 'Engagement', ceoEnpsScore: 'eNPS score', ceoEmployees: 'employees',
+  ceoTopPerformers: 'Top performers', ceoRecentJoiners: 'Recent joiners', ceoCelebrations: 'Birthdays & anniversaries',
+  ceoPoints: 'points', ceoAwards: 'awards', ceoNoAccess: 'CEO panel is only for the CEO and management.',
+  ceoApprovals: 'Approvals', ceoLeaveThisMonth: 'Leave this month', ceoUnpaidLeaves: 'unpaid',
+  ceoAttendanceToday: 'Attendance today', ceoGross: 'Gross', ceoNet: 'Net',
 };
 
 const bn = {
@@ -341,6 +353,17 @@ const bn = {
   selectEmployees: 'কর্মী নির্বাচন করুন', selectAll: 'সবাইকে বাছুন', bonusCalc: 'বোনাস মূল বেতনের ওপর হিসাব হয়',
   autoApproveNote: 'মালিক / পার্টনারের খরচ স্বয়ংক্রিয়ভাবে অনুমোদিত হয়। মালিকের অনুমতি পাওয়া কর্মীর খরচেও অনুমোদন লাগে না।',
   autoApproved: 'স্বয়ংক্রিয় অনুমোদিত',
+  navExec: 'নির্বাহী', ceoPanel: 'সিইও প্যানেল', ceoTitle: 'সিইও প্যানেল',
+  ceoSubtitle: 'সিইও ও ম্যানেজমেন্টের জন্য পুরো কোম্পানির সারসংক্ষেপ।',
+  ceoOnProbation: 'প্রবেশনকালীন', ceoUnmarked: 'উপস্থিতি নেয়া হয়নি', ceoPendingByType: 'ধরন অনুযায়ী অপেক্ষমাণ অনুমোদন',
+  ceoPayrollThisMonth: 'এ মাসের বেতন', ceoBonusApproved: 'অনুমোদিত বোনাস', ceoExpenseThisMonth: 'এ মাসের খরচ',
+  ceoAdvanceApproved: 'অনুমোদিত অগ্রিম', ceoLoanOutstanding: 'বাকি ঋণ', ceoBudget: 'বোনাস বাজেট',
+  ceoByDesignation: 'পদবি অনুযায়ী কর্মী', ceoByBranch: 'শাখা অনুযায়ী কর্মী',
+  ceoEngagement: 'কর্মী সম্পৃক্ততা', ceoEnpsScore: 'eNPS স্কোর', ceoEmployees: 'জন কর্মী',
+  ceoTopPerformers: 'সেরা কর্মীরা', ceoRecentJoiners: 'নতুন যোগদানকারী', ceoCelebrations: 'জন্মদিন ও বর্ষপূর্তি',
+  ceoPoints: 'পয়েন্ট', ceoAwards: 'স্বীকৃতি', ceoNoAccess: 'সিইও প্যানেল শুধু সিইও ও ম্যানেজমেন্টের জন্য।',
+  ceoApprovals: 'অনুমোদন', ceoLeaveThisMonth: 'এ মাসের ছুটি', ceoUnpaidLeaves: 'বেতনবিহীন',
+  ceoAttendanceToday: 'আজকের উপস্থিতি', ceoGross: 'মোট', ceoNet: 'নিট',
 };
 
 const dict = { en, bn };
