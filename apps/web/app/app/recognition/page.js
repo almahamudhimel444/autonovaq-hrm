@@ -11,20 +11,35 @@ export default function RecognitionPage() {
   const [rows, setRows] = useState([]);
   const [board, setBoard] = useState([]);
   const [emps, setEmps] = useState([]);
+  const [me, setMe] = useState(null);
   const [form, setForm] = useState({ to_employee_id: '', points: 10, reason: '', from_employee_id: '' });
 
   async function load() {
     try {
-      const [r, b, e] = await Promise.all([api('/recognitions'), api('/recognitions/leaderboard'), api('/employees')]);
-      setRows(r); setBoard(b); setEmps(e);
+      const [r, b, e, mp] = await Promise.all([
+        api('/recognitions'), api('/recognitions/leaderboard'), api('/employees'),
+        api('/me/profile').catch(() => null),
+      ]);
+      setRows(r); setBoard(b); setEmps(e); setMe(mp);
     } catch (e) { toast(e.message, true); }
   }
   useEffect(() => { load(); }, []);
 
   async function give(e) {
     e.preventDefault();
-    try { await api('/recognitions', { method: 'POST', body: { ...form, to_employee_id: Number(form.to_employee_id), points: Number(form.points), from_employee_id: form.from_employee_id ? Number(form.from_employee_id) : undefined } }); setForm({ ...form, to_employee_id: '', reason: '' }); toast(t('saved')); load(); }
-    catch (e) { toast(e.message, true); }
+    try {
+      await api('/recognitions', {
+        method: 'POST',
+        body: {
+          to_employee_id: Number(form.to_employee_id),
+          points: Number(form.points),
+          reason: form.reason,
+          from_employee_id: me ? undefined : (Number(form.from_employee_id) || undefined),
+        },
+      });
+      setForm({ to_employee_id: '', points: 10, reason: '', from_employee_id: '' });
+      toast(t('saved')); load();
+    } catch (e) { toast(e.message, true); }
   }
 
   return (
@@ -35,10 +50,14 @@ export default function RecognitionPage() {
           <h3>{t('giveRecognition')}</h3>
           <form onSubmit={give} style={{ marginTop: 10 }}>
             <div className="row2">
-              <div className="field"><label>{t('to')}</label><select required value={form.to_employee_id} onChange={(e) => setForm({ ...form, to_employee_id: e.target.value })}><option value="">-</option>{emps.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
-              <div className="field"><label>{t('points')}</label><input type="number" value={form.points} onChange={(e) => setForm({ ...form, points: e.target.value })} /></div>
+              <div className="field"><label>{t('to')}</label><select required value={form.to_employee_id} onChange={(e) => setForm({ ...form, to_employee_id: e.target.value })}><option value="">-</option>{emps.filter((e) => !me || e.id !== me.id).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+              <div className="field"><label>{t('points')}</label><input type="number" min="1" value={form.points} onChange={(e) => setForm({ ...form, points: e.target.value })} /></div>
             </div>
-            <div className="field"><label>{t('from')} ({t('employee')})</label><select value={form.from_employee_id} onChange={(e) => setForm({ ...form, from_employee_id: e.target.value })}><option value="">{t('self') || 'Me'}</option>{emps.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+            {me ? (
+              <div className="field"><label>{t('from')}</label><input value={`${me.name} (${t('self')})`} disabled /></div>
+            ) : (
+              <div className="field"><label>{t('from')} ({t('employee')})</label><select required value={form.from_employee_id} onChange={(e) => setForm({ ...form, from_employee_id: e.target.value })}><option value="">-</option>{emps.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+            )}
             <div className="field"><label>{t('reason')}</label><input required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></div>
             <button className="btn primary small">{t('recognise')}</button>
           </form>

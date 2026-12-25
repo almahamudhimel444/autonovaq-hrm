@@ -31,7 +31,7 @@ export async function api(path, opts = {}) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(opts.body);
   }
-  const res = await fetch(`${BASE}/api/v1${path}`, { method: opts.method || 'GET', headers, body });
+  const res = await fetch(`${BASE}/api/v1${path}`, { method: opts.method || 'GET', headers, body, cache: 'no-store' });
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }

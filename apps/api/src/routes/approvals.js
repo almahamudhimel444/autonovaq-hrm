@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, dhakaMonth, workingDays, getSetting } from '../util.js';
 import { canApprove, employeeForUser } from '../auth.js';
+import { refreshDraftPayrollForEmployee } from './payroll.js';
 
 const approvals = new Hono();
 
@@ -129,6 +130,14 @@ approvals.post('/approvals/decide', async (c) => {
                  VALUES (?,?,?,?,?,?,?)
                  ON CONFLICT(employee_id, date) DO UPDATE SET status = 'Leave', method = 'leave', note = excluded.note`,
               cid, r.employee_id, iso, 'Leave', 'leave', lt?.name || 'Leave', now);
+          }
+          // Recalculate Draft payroll for every month this leave touches, so it is never deducted.
+          let m = r.from_date.slice(0, 7);
+          const endM = r.to_date.slice(0, 7);
+          while (m <= endM) {
+            refreshDraftPayrollForEmployee(cid, r.employee_id, m);
+            const [y, mo] = m.split('-').map(Number);
+            m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
           }
         }
         audit(cid, actor, `leave.${decision.toLowerCase()}`, 'leave_request', id, { note });

@@ -45,10 +45,16 @@ function calcItem(cid, emp, month, overrides = {}) {
   const gross = grossBase + overtime + Number(festival) + Number(monthlyBonus);
 
   const [start, end] = monthRange(month);
-  const absentDays = get(
-    "SELECT COUNT(*) AS n FROM attendance WHERE company_id = ? AND employee_id = ? AND date >= ? AND date <= ? AND status = 'Absent'",
+  // Absent days, but never count a day that is covered by an approved leave request.
+  const approvedLeaves = all(
+    "SELECT from_date, to_date FROM leave_requests WHERE company_id = ? AND employee_id = ? AND status = 'Approved' AND from_date <= ? AND to_date >= ?",
+    cid, emp.id, end, start
+  );
+  const onApprovedLeave = (date) => approvedLeaves.some((l) => date >= l.from_date && date <= l.to_date);
+  const absentDays = all(
+    "SELECT date FROM attendance WHERE company_id = ? AND employee_id = ? AND date >= ? AND date <= ? AND status = 'Absent'",
     cid, emp.id, start, end
-  ).n;
+  ).filter((a) => !onApprovedLeave(a.date)).length;
   const lateDays = get(
     "SELECT COUNT(*) AS n FROM attendance WHERE company_id = ? AND employee_id = ? AND date >= ? AND date <= ? AND late_minutes > 0",
     cid, emp.id, start, end
@@ -105,6 +111,18 @@ function saveItem(cid, runId, emp, month, overrides = {}) {
     c.monthly_bonus, c.gross, c.absent_deduction, c.advance_deduction, c.loan_deduction, c.tax, c.pf_employee,
     c.other_deduction, c.net, JSON.stringify(c.details));
   return c;
+}
+
+// Recalculate an employee's item in any Draft payroll run for the month (e.g. after a leave is approved).
+export function refreshDraftPayrollForEmployee(cid, employeeId, month) {
+  const emp = get('SELECT * FROM employees WHERE id = ? AND company_id = ?', employeeId, cid);
+  if (!emp) return;
+  const drafts = all("SELECT * FROM payroll_runs WHERE company_id = ? AND month = ? AND status = 'Draft'", cid, month);
+  for (const runRow of drafts) {
+    const existing = get('SELECT overtime, festival_bonus, other_deduction FROM payroll_items WHERE run_id = ? AND employee_id = ?', runRow.id, employeeId);
+    if (!existing) continue;
+    saveItem(cid, runRow.id, emp, month, { overtime: existing.overtime, festival_bonus: existing.festival_bonus, other_deduction: existing.other_deduction });
+  }
 }
 
 payroll.get('/payroll/runs', (c) => {

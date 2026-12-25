@@ -104,14 +104,18 @@ engagement.post('/recognitions', async (c) => {
   const user = c.get('user');
   const myEmp = employeeForUser(user);
   const b = await c.req.json().catch(() => ({}));
-  const fromId = myEmp ? myEmp.id : Number(b.from_employee_id);
   const toId = Number(b.to_employee_id);
-  if (!fromId || !toId) return c.json({ error: 'Employee to recognise is required' }, 400);
+  const fromId = myEmp ? myEmp.id : Number(b.from_employee_id);
+  if (!toId) return c.json({ error: 'Select the employee to recognise' }, 400);
+  if (!fromId) return c.json({ error: 'Select who is giving the recognition' }, 400);
+  if (!get('SELECT id FROM employees WHERE id = ? AND company_id = ?', fromId, cid)) return c.json({ error: 'Giving employee not found' }, 404);
   if (fromId === toId) return c.json({ error: 'You cannot recognise yourself' }, 400);
   if (!get('SELECT id FROM employees WHERE id = ? AND company_id = ?', toId, cid)) return c.json({ error: 'Employee not found' }, 404);
+  const pts = Number(b.points);
+  const points = Number.isFinite(pts) && pts > 0 ? Math.round(pts) : 10;
   const r = run('INSERT INTO recognitions (company_id, from_employee_id, to_employee_id, points, reason, created_at) VALUES (?,?,?,?,?,?)',
-    cid, fromId, toId, Number(b.points || 10), b.reason || null, nowIso());
-  audit(cid, user.sub, 'recognition.give', 'recognition', r.id, { to: toId, points: b.points });
+    cid, fromId, toId, points, b.reason || null, nowIso());
+  audit(cid, user.sub, 'recognition.give', 'recognition', r.id, { to: toId, points });
   return c.json(get('SELECT * FROM recognitions WHERE id = ?', r.id));
 });
 
@@ -231,9 +235,9 @@ engagement.get('/tickets', (c) => {
   const emp = employeeForUser(user);
   const admin = canApprove(user.role);
   const rows = admin
-    ? all(`SELECT t.*, e.name AS employee_name,
+    ? all(`SELECT t.*, COALESCE(e.name, '—') AS employee_name,
         (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id = t.id) AS reply_count
-        FROM tickets t JOIN employees e ON e.id = t.employee_id WHERE t.company_id = ? ORDER BY t.id DESC LIMIT 200`, cid)
+        FROM tickets t LEFT JOIN employees e ON e.id = t.employee_id WHERE t.company_id = ? ORDER BY t.id DESC LIMIT 200`, cid)
     : all(`SELECT t.*, (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id = t.id) AS reply_count
         FROM tickets t WHERE t.company_id = ? AND t.employee_id = ? ORDER BY t.id DESC`, cid, emp?.id || 0);
   return c.json(rows);
@@ -254,7 +258,7 @@ engagement.post('/tickets', async (c) => {
 engagement.get('/tickets/:id', (c) => {
   const cid = c.get('companyId');
   const id = Number(c.req.param('id'));
-  const ticket = get(`SELECT t.*, e.name AS employee_name FROM tickets t LEFT JOIN employees e ON e.id = t.employee_id
+  const ticket = get(`SELECT t.*, COALESCE(e.name, '—') AS employee_name FROM tickets t LEFT JOIN employees e ON e.id = t.employee_id
     WHERE t.id = ? AND t.company_id = ?`, id, cid);
   if (!ticket) return c.json({ error: 'Ticket not found' }, 404);
   const replies = all(`SELECT tr.*, u.name AS author_name, u.role AS author_role FROM ticket_replies tr
