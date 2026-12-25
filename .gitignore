@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+build/
+.env
+.env.local
+.env.*.local
+apps/api/data/*.db
+apps/api/data/*.db-*
+*.log
+.DS_Store
+apps/web/AGENTS.md
+apps/web/next-env.d.ts
