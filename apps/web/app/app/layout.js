@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api, getUser, clearSession, getToken } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { useTheme } from '@/lib/theme';
 
 const ADMIN_NAV = [
   { group: 'navMain', items: [['dashboard', '/app', '🏠']] },
@@ -48,6 +49,7 @@ const EMPLOYEE_NAV = [
 
 export default function AppLayout({ children }) {
   const { t, lang, setLang } = useT();
+  const { theme, toggleTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState(null);
@@ -87,13 +89,13 @@ export default function AppLayout({ children }) {
   return (
     <div className="shell">
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
-        <div className="brand">
-          <span className="brand-mark">A</span>
+        <Link href="/app" className="brand" title={t('dashboard')}>
+          <span className="brand-mark">S</span>
           <div>
             <b>{t('appName')}</b>
             <span>{t('brandSub')}</span>
           </div>
-        </div>
+        </Link>
         <nav className="nav">
           {nav.map((grp) => (
             <div key={grp.group}>
@@ -121,6 +123,9 @@ export default function AppLayout({ children }) {
         <header className="topbar">
           <button className="btn small menu-btn" onClick={() => setMenuOpen(true)}>☰</button>
           <div className="spacer" />
+          <button className="icon-btn" onClick={toggleTheme} title={theme === 'dark' ? t('lightMode') : t('darkMode')} aria-label={t('theme')}>
+            {theme === 'dark' ? '☀️' : '🌙'}
+          </button>
           <div className="lang-switch">
             <button className={lang === 'bn' ? 'on' : ''} onClick={() => setLang('bn')}>বাংলা</button>
             <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button>

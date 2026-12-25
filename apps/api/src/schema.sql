@@ -91,9 +91,29 @@ CREATE TABLE IF NOT EXISTS employees (
   bank_account TEXT,
   bkash_number TEXT,
   photo_url TEXT,
+  nid_number TEXT,
+  nid_front_url TEXT,
+  nid_back_url TEXT,
   exit_note TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(company_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS employee_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL,
+  employee_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  from_designation TEXT,
+  to_designation TEXT,
+  from_department TEXT,
+  to_department TEXT,
+  from_branch TEXT,
+  to_branch TEXT,
+  note TEXT,
+  effective_date TEXT,
+  created_by INTEGER,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS employee_custom_fields (

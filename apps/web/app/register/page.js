@@ -34,7 +34,7 @@ export default function RegisterPage() {
       <div className="auth-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <Link href="/" className="land-brand" style={{ fontSize: 15 }}>
-            <span className="brand-mark" style={{ width: 34, height: 34, fontSize: 15 }}>A</span>
+            <span className="brand-mark" style={{ width: 34, height: 34, fontSize: 15 }}>S</span>
             {t('appName')}
           </Link>
           <div className="lang-switch">

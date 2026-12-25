@@ -5,9 +5,16 @@ import { employeeForUser, canApprove } from '../auth.js';
 
 const attendance = new Hono();
 
-function lateMinutesFor(cid, employeeId, checkInIso) {
+// Use the employee's shift. If none is assigned, fall back to the company's first shift, then 09:00-18:00.
+function shiftFor(cid, employeeId) {
   const emp = get('SELECT shift_id FROM employees WHERE id = ? AND company_id = ?', employeeId, cid);
-  const shift = emp?.shift_id ? get('SELECT * FROM shifts WHERE id = ?', emp.shift_id) : null;
+  const own = emp?.shift_id ? get('SELECT * FROM shifts WHERE id = ?', emp.shift_id) : null;
+  if (own) return own;
+  return get('SELECT * FROM shifts WHERE company_id = ? ORDER BY id LIMIT 1', cid) || { start_time: '09:00', end_time: '18:00', grace_minutes: 10 };
+}
+
+export function lateMinutesFor(cid, employeeId, checkInIso) {
+  const shift = shiftFor(cid, employeeId);
   if (!shift || !checkInIso) return 0;
   const [h, m] = shift.start_time.split(':').map(Number);
   const d = new Date(checkInIso);
@@ -17,9 +24,8 @@ function lateMinutesFor(cid, employeeId, checkInIso) {
   return Math.max(0, late);
 }
 
-function earlyMinutesFor(cid, employeeId, checkOutIso) {
-  const emp = get('SELECT shift_id FROM employees WHERE id = ? AND company_id = ?', employeeId, cid);
-  const shift = emp?.shift_id ? get('SELECT * FROM shifts WHERE id = ?', emp.shift_id) : null;
+export function earlyMinutesFor(cid, employeeId, checkOutIso) {
+  const shift = shiftFor(cid, employeeId);
   if (!shift || !checkOutIso) return 0;
   const [h, m] = shift.end_time.split(':').map(Number);
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -27,11 +33,27 @@ function earlyMinutesFor(cid, employeeId, checkOutIso) {
   return Math.max(0, (h * 60 + m) - (parts[0] * 60 + parts[1]));
 }
 
+// Accept "HH:MM" (Dhaka local time) or a full ISO timestamp and return an ISO timestamp.
+export function normalizeTime(dateStr, value) {
+  if (!value) return null;
+  const s = String(value).trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s;
+  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) {
+    const [h, m] = s.split(':');
+    return `${dateStr}T${String(h).padStart(2, '0')}:${m}:00+06:00`;
+  }
+  return s;
+}
+
 attendance.get('/attendance', (c) => {
   const cid = c.get('companyId');
   const date = c.req.query('date');
   const month = c.req.query('month');
   const employeeId = c.req.query('employeeId');
+  const status = c.req.query('status');
+  const from = c.req.query('from');
+  const to = c.req.query('to');
   let sql = `
     SELECT a.*, e.name AS employee_name, e.code AS employee_code, b.name AS branch_name
     FROM attendance a JOIN employees e ON e.id = a.employee_id
@@ -41,6 +63,9 @@ attendance.get('/attendance', (c) => {
   if (date) { sql += ' AND a.date = ?'; params.push(date); }
   if (month) { sql += ' AND a.date LIKE ?'; params.push(`${month}%`); }
   if (employeeId) { sql += ' AND a.employee_id = ?'; params.push(Number(employeeId)); }
+  if (status) { sql += ' AND a.status = ?'; params.push(status); }
+  if (from) { sql += ' AND a.date >= ?'; params.push(from); }
+  if (to) { sql += ' AND a.date <= ?'; params.push(to); }
   sql += ' ORDER BY a.date DESC, e.name LIMIT 500';
   return c.json(all(sql, ...params));
 });
@@ -126,16 +151,23 @@ attendance.post('/attendance/manual', async (c) => {
   if (!canApprove(user.role)) return c.json({ error: 'Not allowed' }, 403);
   const b = await c.req.json().catch(() => ({}));
   if (!b.employee_id || !b.date) return c.json({ error: 'Employee and date are required' }, 400);
+  const employeeId = Number(b.employee_id);
+  if (!get('SELECT id FROM employees WHERE id = ? AND company_id = ?', employeeId, cid)) {
+    return c.json({ error: 'Employee not found' }, 404);
+  }
   const status = b.status || 'Present';
-  let late = 0;
-  if (b.check_in) late = lateMinutesFor(cid, b.employee_id, b.check_in);
-  run(`INSERT INTO attendance (company_id, employee_id, date, check_in, check_out, status, method, note, late_minutes, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?)
+  const checkIn = normalizeTime(b.date, b.check_in);
+  const checkOut = normalizeTime(b.date, b.check_out);
+  const late = status === 'Absent' ? 0 : (checkIn ? lateMinutesFor(cid, employeeId, checkIn) : 0);
+  const early = checkOut ? earlyMinutesFor(cid, employeeId, checkOut) : 0;
+  run(`INSERT INTO attendance (company_id, employee_id, date, check_in, check_out, status, method, note, late_minutes, early_minutes, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(employee_id, date) DO UPDATE SET check_in = excluded.check_in, check_out = excluded.check_out,
-         status = excluded.status, method = 'manual', note = excluded.note, late_minutes = excluded.late_minutes`,
-    cid, b.employee_id, b.date, b.check_in || null, b.check_out || null, status, 'manual', b.note || null, late, nowIso());
-  audit(cid, user.sub, 'attendance.manual', 'attendance', b.employee_id, b);
-  return c.json(get('SELECT * FROM attendance WHERE company_id = ? AND employee_id = ? AND date = ?', cid, b.employee_id, b.date));
+         status = excluded.status, method = 'manual', note = excluded.note, late_minutes = excluded.late_minutes,
+         early_minutes = excluded.early_minutes`,
+    cid, employeeId, b.date, checkIn, checkOut, status, 'manual', b.note || null, late, early, nowIso());
+  audit(cid, user.sub, 'attendance.manual', 'attendance', employeeId, b);
+  return c.json(get('SELECT * FROM attendance WHERE company_id = ? AND employee_id = ? AND date = ?', cid, employeeId, b.date));
 });
 
 // Correction requests
@@ -146,10 +178,17 @@ attendance.post('/attendance/corrections', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const employeeId = emp ? emp.id : Number(b.employee_id);
   if (!employeeId || !b.date) return c.json({ error: 'Date is required' }, 400);
+  if (!get('SELECT id FROM employees WHERE id = ? AND company_id = ?', employeeId, cid)) {
+    return c.json({ error: 'Employee not found' }, 404);
+  }
+  const reqIn = normalizeTime(b.date, b.requested_check_in);
+  const reqOut = normalizeTime(b.date, b.requested_check_out);
+  const reqStatus = b.requested_status || null;
+  if (!reqIn && !reqOut && !reqStatus) return c.json({ error: 'Enter a requested time or status' }, 400);
+  if (!b.reason || !String(b.reason).trim()) return c.json({ error: 'Reason is required' }, 400);
   const r = run(`INSERT INTO attendance_corrections (company_id, employee_id, date, requested_check_in, requested_check_out,
       requested_status, reason, status, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-    cid, employeeId, b.date, b.requested_check_in || null, b.requested_check_out || null,
-    b.requested_status || null, b.reason || null, 'Pending', nowIso());
+    cid, employeeId, b.date, reqIn, reqOut, reqStatus, String(b.reason).trim(), 'Pending', nowIso());
   audit(cid, user.sub, 'attendance.correction.request', 'attendance_correction', r.id, b);
   return c.json(get('SELECT * FROM attendance_corrections WHERE id = ?', r.id));
 });

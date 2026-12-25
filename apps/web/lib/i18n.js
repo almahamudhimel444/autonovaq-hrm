@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 
 const en = {
-  appName: 'AutoNovaQ HRM',
+  appName: 'Shunno HRM',
   brandSub: 'HR Platform',
   // nav
   navMain: 'Main', navManage: 'Management', navSystem: 'System', navSelf: 'Self Service',
@@ -144,10 +144,34 @@ const en = {
   somethingWrong: 'Something went wrong.',
   confirmDelete: 'Are you sure?',
   saved: 'Saved', emergencyContact: 'Emergency contact', self: 'Me',
+  // branding / theme
+  darkMode: 'Dark mode', lightMode: 'Light mode', theme: 'Theme',
+  // dashboard finance
+  financeTitle: 'Company money — this month', salaryThisMonth: 'Salary (net) this month', bonusThisMonth: 'Bonus approved',
+  expensesThisMonth: 'Office expenses', todayExpense: "Today's expense", dailyExpenseChart: 'Daily office expense — this month',
+  expenseChartNote: 'Approved expense claims per day', headcountByBranch: 'Headcount by branch & department', unassigned: 'Unassigned',
+  // employee profile
+  editProfile: 'Edit profile', deactivate: 'Deactivate', activateEmp: 'Activate', photo: 'Photo', uploadPhoto: 'Upload photo',
+  nid: 'National ID (NID)', nidNumber: 'NID number', nidFront: 'NID front side', nidBack: 'NID back side',
+  upload: 'Upload', replace: 'Replace', personalInfo: 'Personal information', jobInfo: 'Job information',
+  salaryInfo: 'Salary & allowances', bankInfo: 'Bank & mobile banking', changeHistory: 'Change history',
+  promotion: 'Promotion', transfer: 'Transfer', resignation: 'Resignation', statusChange: 'Status change',
+  employeeHistory: 'Promotions & resignations', allChanges: 'All changes', addNew: 'Add new',
+  newDepartment: 'New department name', newDesignation: 'New designation (post) name', newBranch: 'New branch name',
+  profileHint: 'Changing designation, department or branch is saved in the change history.',
+  allDepartments: 'All departments', allBranches: 'All branches', editHint: 'Add a note for this change (optional)',
+  savedProfile: 'Profile saved', noPhoto: 'Not uploaded yet',
+  // attendance
+  onTime: 'On time', monthView: 'Month', dayView: 'Day', allEmployees: 'All employees', allStatuses: 'All statuses',
+  requestedCheckIn: 'Requested check-in time', requestedCheckOut: 'Requested check-out time', optional: 'optional',
+  clickRowHint: 'Click a row to edit it in the manual form.',
+  // leave
+  giveLeave: 'Give leave (manual)', manualLeaveNote: 'Admin can record leave directly. It is saved as Approved and updates attendance and draft payroll.',
+  leaveGranted: 'Leave recorded',
 };
 
 const bn = {
-  appName: 'অটোনোভাকিউ এইচআরএম',
+  appName: 'শূন্য এইচআরএম',
   brandSub: 'এইচআর প্ল্যাটফর্ম',
   navMain: 'মূল', navManage: 'ব্যবস্থাপনা', navSystem: 'সিস্টেম', navSelf: 'স্ব-সেবা',
   dashboard: 'ড্যাশবোর্ড', employees: 'কর্মী', attendance: 'উপস্থিতি', leave: 'ছুটি',
@@ -263,6 +287,25 @@ const bn = {
   somethingWrong: 'কিছু ভুল হয়েছে।',
   confirmDelete: 'আপনি কি নিশ্চিত?',
   saved: 'সংরক্ষিত হয়েছে', emergencyContact: 'জরুরি যোগাযোগ', self: 'আমি',
+  darkMode: 'ডার্ক মোড', lightMode: 'লাইট মোড', theme: 'থিম',
+  financeTitle: 'কোম্পানির টাকার হিসাব — এ মাস', salaryThisMonth: 'এ মাসের বেতন (নিট)', bonusThisMonth: 'অনুমোদিত বোনাস',
+  expensesThisMonth: 'অফিস খরচ', todayExpense: 'আজকের খরচ', dailyExpenseChart: 'দৈনিক অফিস খরচ — এ মাস',
+  expenseChartNote: 'দিন অনুযায়ী অনুমোদিত খরচের দাবি', headcountByBranch: 'শাখা ও বিভাগ অনুযায়ী কর্মী', unassigned: 'নির্ধারিত নয়',
+  editProfile: 'প্রোফাইল সম্পাদনা', deactivate: 'নিষ্ক্রিয় করুন', activateEmp: 'সক্রিয় করুন', photo: 'ছবি', uploadPhoto: 'ছবি আপলোড করুন',
+  nid: 'জাতীয় পরিচয়পত্র (এনআইডি)', nidNumber: 'এনআইডি নম্বর', nidFront: 'এনআইডি সামনের দিক', nidBack: 'এনআইডি পেছনের দিক',
+  upload: 'আপলোড', replace: 'বদলান', personalInfo: 'ব্যক্তিগত তথ্য', jobInfo: 'চাকরির তথ্য',
+  salaryInfo: 'বেতন ও ভাতা', bankInfo: 'ব্যাংক ও মোবাইল ব্যাংকিং', changeHistory: 'পরিবর্তনের ইতিহাস',
+  promotion: 'পদোন্নতি', transfer: 'বদলি', resignation: 'রাজীনামা', statusChange: 'অবস্থা পরিবর্তন',
+  employeeHistory: 'পদোন্নতি ও রাজীনামার ইতিহাস', allChanges: 'সব পরিবর্তন', addNew: 'নতুন যোগ করুন',
+  newDepartment: 'নতুন বিভাগের নাম', newDesignation: 'নতুন পদবির নাম', newBranch: 'নতুন শাখার নাম',
+  profileHint: 'পদবি, বিভাগ বা শাখা বদলালে তা পরিবর্তনের ইতিহাসে সংরক্ষিত হয়।',
+  allDepartments: 'সব বিভাগ', allBranches: 'সব শাখা', editHint: 'এই পরিবর্তনের কারণ লিখুন (ঐচ্ছিক)',
+  savedProfile: 'প্রোফাইল সংরক্ষিত হয়েছে', noPhoto: 'এখনো আপলোড হয়নি',
+  onTime: 'সময়মতো', monthView: 'মাস', dayView: 'দিন', allEmployees: 'সব কর্মী', allStatuses: 'সব অবস্থা',
+  requestedCheckIn: 'যে সময় চেক-ইন করতে চান', requestedCheckOut: 'যে সময় চেক-আউট করতে চান', optional: 'ঐচ্ছিক',
+  clickRowHint: 'সারিতে ক্লিক করলে নিচের ফর্মে সম্পাদনা করা যাবে।',
+  giveLeave: 'ছুটি দিন (ম্যানুয়াল)', manualLeaveNote: 'অ্যাডমিন সরাসরি ছুটি লিখে দিতে পারেন। এটি অনুমোদিত হিসেবে সংরক্ষিত হয় এবং উপস্থিতি ও খসড়া বেতন হালনাগাদ হয়।',
+  leaveGranted: 'ছুটি লিপিবদ্ধ হয়েছে',
 };
 
 const dict = { en, bn };

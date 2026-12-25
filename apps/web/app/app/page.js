@@ -6,6 +6,16 @@ import { api, getUser } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { PageHead, StatusBadge } from '@/components/ui';
 
+function shortMoney(minor) {
+  const taka = Number(minor || 0) / 100;
+  if (!taka) return '0';
+  if (taka >= 1000) {
+    const k = taka / 1000;
+    return `${k >= 10 ? Math.round(k) : Math.round(k * 10) / 10}k`;
+  }
+  return `${Math.round(taka)}`;
+}
+
 function AdminDashboard() {
   const { t, fmtNum, fmtMoney } = useT();
   const [d, setD] = useState(null);
@@ -13,7 +23,12 @@ function AdminDashboard() {
   useEffect(() => { api('/dashboard').then(setD).catch((e) => setErr(e.message)); }, []);
   if (err) return <div className="empty">{err}</div>;
   if (!d) return <div className="empty">...</div>;
+  const fin = d.finance || {};
+  const daily = d.dailyExpense || [];
+  const branches = d.headcountByBranch || [];
+  const maxExp = Math.max(1, ...daily.map((x) => Number(x.amount_minor || 0)));
   const maxTrend = Math.max(1, ...d.trend.map((x) => Number(x.present || 0) + Number(x.leave || 0) + Number(x.absent || 0)));
+
   return (
     <>
       <PageHead title={t('dashboard')} subtitle={`${d.today} · ${t('month')} ${d.month}`} />
@@ -23,54 +38,131 @@ function AdminDashboard() {
         <div className="card kpi"><div className="ic ic-amber">✅</div><div><div className="num">{fmtNum(d.pendingApprovals)}</div><div className="lbl">{t('kpiPending')}</div></div></div>
         <div className="card kpi"><div className="ic ic-violet">🎁</div><div><div className="num">{d.payroll ? fmtMoney(d.payroll.totalNet) : '—'}</div><div className="lbl">{t('kpiPayroll')} {d.payroll ? `· ${d.payroll.month}` : ''}</div>{d.payroll && <div className="tiny"><StatusBadge status={d.payroll.status} /></div>}</div></div>
       </div>
+
+      <div className="fin-grid">
+        <Link href="/app/payroll" className="fin-card">
+          <div className="ic ic-green">💰</div>
+          <div>
+            <div className="lbl">{t('salaryThisMonth')}</div>
+            <div className="num">{fmtMoney(fin.salaryNetMinor)}</div>
+            <div className="sub">{fmtNum(fin.salaryEmployees)} {t('employees')} · {d.payroll ? d.payroll.status : '—'}</div>
+          </div>
+          <span className="arrow">→</span>
+        </Link>
+        <Link href="/app/bonuses" className="fin-card">
+          <div className="ic ic-violet">🎁</div>
+          <div>
+            <div className="lbl">{t('bonusThisMonth')}</div>
+            <div className="num">{fmtMoney(fin.bonusApprovedMinor)}</div>
+            <div className="sub">{fmtNum(fin.bonusPendingCount)} {t('pending')}</div>
+          </div>
+          <span className="arrow">→</span>
+        </Link>
+        <Link href="/app/expenses" className="fin-card">
+          <div className="ic ic-amber">🧾</div>
+          <div>
+            <div className="lbl">{t('expensesThisMonth')}</div>
+            <div className="num">{fmtMoney(fin.expenseApprovedMinor)}</div>
+            <div className="sub">{fmtNum(fin.expensePendingCount)} {t('pending')}</div>
+          </div>
+          <span className="arrow">→</span>
+        </Link>
+        <Link href="/app/expenses" className="fin-card">
+          <div className="ic ic-blue">📅</div>
+          <div>
+            <div className="lbl">{t('todayExpense')}</div>
+            <div className="num">{fmtMoney(fin.expenseTodayMinor)}</div>
+            <div className="sub">{d.today}</div>
+          </div>
+          <span className="arrow">→</span>
+        </Link>
+      </div>
+
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3>{t('dailyExpenseChart')}</h3>
+        <p className="sub">{t('expenseChartNote')} · {d.month}</p>
+        {daily.length === 0 ? <div className="empty">{t('noData')}</div> : (
+          <>
+            <div className="barchart">
+              {daily.map((x) => {
+                const amt = Number(x.amount_minor || 0);
+                const h = amt > 0 ? Math.max(4, Math.round((amt / maxExp) * 100)) : 0;
+                return (
+                  <div className="col" key={x.date} title={`${x.date}: ${fmtMoney(amt)}`}>
+                    <div className={`val ${amt > 0 ? 'hot' : ''}`}>{shortMoney(amt)}</div>
+                    <div className={`bar ${amt > 0 ? '' : 'zero'}`} style={{ height: `${h}%` }} />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="barchart-days">
+              {daily.map((x) => <span key={x.date}>{x.day}</span>)}
+            </div>
+          </>
+        )}
+      </div>
+
       <div className="grid cols2" style={{ marginBottom: 14 }}>
         <div className="card">
-          <h3>{t('attendanceTrend')}</h3>
-          <p className="sub">{t('present')} / {t('leave')} / {t('absent')}</p>
-          {d.trend.length === 0 ? <div className="empty">{t('noData')}</div> : (
-            <div className="chart">
-              {d.trend.map((x) => (
-                <div className="col" key={x.date} title={`${x.date}: ${x.present} present`}>
-                  <div className="barv" style={{ height: `${(Number(x.present || 0) / maxTrend) * 100}%` }} />
-                  <div className="lab">{x.date.slice(5)}</div>
+          <h3>{t('headcountByBranch')}</h3>
+          <p className="sub">{t('employees')} · {fmtNum(d.employees.active)} {t('active')} · {fmtNum(d.employees.resigned)} {t('resigned')}</p>
+          {branches.length === 0 ? <div className="empty">{t('noData')}</div> : branches.map((b) => (
+            <div className="branch-block" key={b.branch_name}>
+              <div className="branch-head">
+                <span>🏢</span><b>{b.branch_name}</b>
+                <span className="total">{fmtNum(b.total)} {t('employees')}</span>
+              </div>
+              {b.departments.map((dp) => (
+                <div className="dept-row" key={dp.name}>
+                  <span className="dname">{dp.name}</span>
+                  <div className="dbar"><i style={{ width: `${Math.max(6, (dp.count / Math.max(1, b.total)) * 100)}%` }} /></div>
+                  <span className="dnum">{fmtNum(dp.count)}</span>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-        <div className="card">
-          <h3>{t('headcount')}</h3>
-          <p className="sub">{t('employees')}</p>
-          {d.headcount.length === 0 ? <div className="empty">{t('noData')}</div> : d.headcount.map((h) => (
-            <div key={h.name} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--line)', fontSize: 14 }}>
-              <span>{h.name}</span><b>{fmtNum(h.count)}</b>
-            </div>
           ))}
+          <div style={{ marginTop: 12 }}><Link href="/app/employees" className="btn small">{t('employees')} →</Link></div>
         </div>
-      </div>
-      <div className="grid cols2">
-        <div className="card">
-          <h3>{t('recentNotices')}</h3>
-          <p className="sub">{t('notices')}</p>
-          {d.notices.length === 0 ? <div className="empty">{t('noData')}</div> : d.notices.map((n) => (
-            <div key={n.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center' }}>
-              {n.important ? <span className="badge b-red">{t('important')}</span> : null}
-              <span>{n.title}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="card">
+            <h3>{t('recentNotices')}</h3>
+            <p className="sub">{t('notices')}</p>
+            {d.notices.length === 0 ? <div className="empty">{t('noData')}</div> : d.notices.map((n) => (
+              <div key={n.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--line)', display: 'flex', gap: 8, alignItems: 'center' }}>
+                {n.important ? <span className="badge b-red">{t('important')}</span> : null}
+                <span>{n.title}</span>
+              </div>
+            ))}
+            <div style={{ marginTop: 12 }}><Link href="/app/notices" className="btn small">{t('view')}</Link></div>
+          </div>
+          <div className="card">
+            <h3>{t('quickActions')}</h3>
+            <p className="sub">{t('celebrationsThisMonth')}: <b>{fmtNum(d.celebrations)}</b></p>
+            <div className="pill-row">
+              <Link href="/app/employees" className="btn small">{t('addEmployee')}</Link>
+              <Link href="/app/attendance" className="btn small">{t('attendance')}</Link>
+              <Link href="/app/payroll" className="btn small">{t('payroll')}</Link>
+              <Link href="/app/approvals" className="btn small">{t('approvalsInbox')} ({fmtNum(d.pendingApprovals)})</Link>
+              <Link href="/app/reports" className="btn small">{t('reports')}</Link>
+              <Link href="/app/bonuses" className="btn small">{t('bonuses')}</Link>
             </div>
-          ))}
-          <div style={{ marginTop: 12 }}><Link href="/app/notices" className="btn small">{t('view')}</Link></div>
-        </div>
-        <div className="card">
-          <h3>{t('quickActions')}</h3>
-          <p className="sub">{t('celebrationsThisMonth')}: <b>{fmtNum(d.celebrations)}</b></p>
-          <div className="pill-row">
-            <Link href="/app/employees" className="btn small">{t('addEmployee')}</Link>
-            <Link href="/app/payroll" className="btn small">{t('payroll')}</Link>
-            <Link href="/app/approvals" className="btn small">{t('approvalsInbox')} ({fmtNum(d.pendingApprovals)})</Link>
-            <Link href="/app/reports" className="btn small">{t('reports')}</Link>
-            <Link href="/app/bonuses" className="btn small">{t('bonuses')}</Link>
           </div>
         </div>
+      </div>
+
+      <div className="card">
+        <h3>{t('attendanceTrend')}</h3>
+        <p className="sub">{t('present')} / {t('leave')} / {t('absent')}</p>
+        {d.trend.length === 0 ? <div className="empty">{t('noData')}</div> : (
+          <div className="chart">
+            {d.trend.map((x) => (
+              <div className="col" key={x.date} title={`${x.date}: ${x.present} present`}>
+                <div className="barv" style={{ height: `${(Number(x.present || 0) / maxTrend) * 100}%` }} />
+                <div className="lab">{x.date.slice(5)}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );
@@ -147,6 +239,9 @@ function EmployeeHome() {
             {!att?.check_in && <button className="btn primary" disabled={busy} onClick={() => checkIn(false)}>{t('checkIn')}</button>}
             {!att?.check_in && <button className="btn" disabled={busy} onClick={() => checkIn(true)}>{t('workFromHome')}</button>}
             {att?.check_in && !att?.check_out && <button className="btn primary" disabled={busy} onClick={checkOut}>{t('checkOut')}</button>}
+          </div>
+          <div className="tiny muted" style={{ marginTop: 10 }}>
+            <Link href="/app/attendance" style={{ color: 'var(--teal)', fontWeight: 600 }}>{t('myAttendance')} →</Link>
           </div>
         </div>
         <div className="card">

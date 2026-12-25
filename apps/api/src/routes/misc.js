@@ -322,12 +322,63 @@ misc.get('/dashboard', (c) => {
   const notices = all('SELECT id, title, important, created_at FROM notices WHERE company_id = ? ORDER BY id DESC LIMIT 3', cid);
   const mm = month.slice(5, 7);
   const celebrationRows = all('SELECT name, date_of_birth, joining_date FROM employees WHERE company_id = ? AND (date_of_birth LIKE ? OR joining_date LIKE ?)', cid, `%-${mm}-%`, `%-${mm}-%`);
+
+  // ---- Company money summary (this month, approved records only) ----
+  const monthStart = `${month}-01`;
+  const monthEnd = `${month}-31`;
+  const payrollMonth = get(`SELECT COALESCE(SUM(i.gross),0) AS gross, COALESCE(SUM(i.net),0) AS net, COUNT(i.id) AS n
+    FROM payroll_items i JOIN payroll_runs r ON r.id = i.run_id WHERE i.company_id = ? AND r.month = ?`, cid, month);
+  const bonusMonth = get("SELECT COALESCE(SUM(amount_minor),0) AS s FROM bonuses WHERE company_id = ? AND month = ? AND status = 'Approved'", cid, month).s;
+  const bonusPending = get("SELECT COUNT(*) AS n FROM bonuses WHERE company_id = ? AND month = ? AND status = 'Pending'", cid, month).n;
+  const expenseMonth = get("SELECT COALESCE(SUM(amount_minor),0) AS s FROM expense_requests WHERE company_id = ? AND status = 'Approved' AND expense_date >= ? AND expense_date <= ?", cid, monthStart, monthEnd).s;
+  const expenseToday = get("SELECT COALESCE(SUM(amount_minor),0) AS s FROM expense_requests WHERE company_id = ? AND status = 'Approved' AND expense_date = ?", cid, today).s;
+  const expensePending = get("SELECT COUNT(*) AS n FROM expense_requests WHERE company_id = ? AND status = 'Pending'", cid).n;
+
+  // ---- Daily office expense bars for the current month ----
+  const [yy, mmn] = month.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(yy, mmn, 0)).getUTCDate();
+  const expenseByDay = all("SELECT expense_date AS d, COALESCE(SUM(amount_minor),0) AS s FROM expense_requests WHERE company_id = ? AND status = 'Approved' AND expense_date >= ? AND expense_date <= ? GROUP BY expense_date", cid, monthStart, monthEnd);
+  const dayMap = new Map(expenseByDay.map((r) => [r.d, Number(r.s || 0)]));
+  const dailyExpense = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = `${month}-${String(d).padStart(2, '0')}`;
+    dailyExpense.push({ date: ds, day: d, amount_minor: dayMap.get(ds) || 0 });
+  }
+
+  // ---- Headcount by branch, then by department ----
+  const hcRows = all(`SELECT e.branch_id, COALESCE(b.name, 'Unassigned') AS branch_name, e.department_id,
+      COALESCE(d.name, 'Unassigned') AS department_name, COUNT(e.id) AS count
+    FROM employees e LEFT JOIN branches b ON b.id = e.branch_id LEFT JOIN departments d ON d.id = e.department_id
+    WHERE e.company_id = ? AND e.status != 'Resigned'
+    GROUP BY e.branch_id, e.department_id ORDER BY branch_name, count DESC`, cid);
+  const branchMap = new Map();
+  for (const row of hcRows) {
+    const key = row.branch_id ?? 0;
+    if (!branchMap.has(key)) branchMap.set(key, { branch_id: row.branch_id, branch_name: row.branch_name, total: 0, departments: [] });
+    const br = branchMap.get(key);
+    br.total += Number(row.count);
+    br.departments.push({ department_id: row.department_id, name: row.department_name, count: Number(row.count) });
+  }
+  const headcountByBranch = [...branchMap.values()];
+
   return c.json({
     month, today,
     employees: { total, active, resigned },
     todayAttendance: { present: presentToday, leave: leaveToday, wfh: wfhToday, late: lateToday },
     pendingApprovals, openTickets,
     payroll: lastRun ? { month: lastRun.month, status: lastRun.status, totalNet: get('SELECT COALESCE(SUM(net),0) AS s FROM payroll_items WHERE run_id = ?', lastRun.id).s } : null,
+    finance: {
+      month,
+      salaryGrossMinor: Number(payrollMonth.gross || 0),
+      salaryNetMinor: Number(payrollMonth.net || 0),
+      salaryEmployees: Number(payrollMonth.n || 0),
+      bonusApprovedMinor: Number(bonusMonth || 0),
+      bonusPendingCount: Number(bonusPending || 0),
+      expenseApprovedMinor: Number(expenseMonth || 0),
+      expenseTodayMinor: Number(expenseToday || 0),
+      expensePendingCount: Number(expensePending || 0),
+    },
+    dailyExpense, headcountByBranch,
     headcount, trend, notices, celebrations: celebrationRows.length,
   });
 });

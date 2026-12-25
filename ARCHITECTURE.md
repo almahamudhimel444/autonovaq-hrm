@@ -1,7 +1,7 @@
-# AutoNovaQ HRM — Architecture Plan
+# Shunno HRM — Architecture Plan
 
 ## 1. Product
-Multi-tenant HRM SaaS for Bangladeshi companies under the AutoNovaQ brand (hrm.autonovaq.com).
+Multi-tenant HRM SaaS for Bangladeshi companies under the Shunno HRM brand (domain configured at deploy time).
 One platform for employee records, attendance, leave, payroll, daily report rating & bonus,
 recruitment, performance, recognition, eNPS, help desk, reports and a superadmin layer.
 Web Admin panel + Employee self-service portal. Bangla / English, light theme default.

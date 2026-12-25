@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, dhakaMonth, workingDays, getSetting } from '../util.js';
 import { canApprove, employeeForUser } from '../auth.js';
-import { refreshDraftPayrollForEmployee } from './payroll.js';
+import { applyApprovedLeave } from './leave.js';
+import { lateMinutesFor, earlyMinutesFor } from './attendance.js';
 
 const approvals = new Hono();
 
@@ -111,34 +112,7 @@ approvals.post('/approvals/decide', async (c) => {
         run('UPDATE leave_requests SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?',
           decision, actor, now, note, id);
         if (decision === 'Approved') {
-          const year = Number(r.from_date.slice(0, 4));
-          const lt = get('SELECT * FROM leave_types WHERE id = ?', r.leave_type_id);
-          if (lt?.paid && Number(lt.annual_quota) > 0) {
-            const bal = balanceFor(cid, r.employee_id, r.leave_type_id, year);
-            run('UPDATE leave_balances SET used = used + ? WHERE id = ?', r.days, bal.id);
-          }
-          // Write leave days into attendance so they are not counted absent
-          const weeklyOff = getSetting(cid, 'weeklyOffDays', [5]);
-          const off = new Set(weeklyOff.map(Number));
-          const holidays = new Set(all('SELECT date FROM holidays WHERE company_id = ?', cid).map((h) => h.date));
-          const start = new Date(r.from_date + 'T00:00:00Z');
-          const end = new Date(r.to_date + 'T00:00:00Z');
-          for (let d = start; d <= end; d = new Date(d.getTime() + 86400000)) {
-            const iso = d.toISOString().slice(0, 10);
-            if (off.has(d.getUTCDay()) || holidays.has(iso)) continue;
-            run(`INSERT INTO attendance (company_id, employee_id, date, status, method, note, created_at)
-                 VALUES (?,?,?,?,?,?,?)
-                 ON CONFLICT(employee_id, date) DO UPDATE SET status = 'Leave', method = 'leave', note = excluded.note`,
-              cid, r.employee_id, iso, 'Leave', 'leave', lt?.name || 'Leave', now);
-          }
-          // Recalculate Draft payroll for every month this leave touches, so it is never deducted.
-          let m = r.from_date.slice(0, 7);
-          const endM = r.to_date.slice(0, 7);
-          while (m <= endM) {
-            refreshDraftPayrollForEmployee(cid, r.employee_id, m);
-            const [y, mo] = m.split('-').map(Number);
-            m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
-          }
+          applyApprovedLeave(cid, r, actor);
         }
         audit(cid, actor, `leave.${decision.toLowerCase()}`, 'leave_request', id, { note });
         return { ok: true };
@@ -153,13 +127,18 @@ approvals.post('/approvals/decide', async (c) => {
         run('UPDATE attendance_corrections SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?',
           decision, actor, now, note, id);
         if (decision === 'Approved') {
-          run(`INSERT INTO attendance (company_id, employee_id, date, check_in, check_out, status, method, note, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(employee_id, date) DO UPDATE SET check_in = COALESCE(excluded.check_in, attendance.check_in),
-                 check_out = COALESCE(excluded.check_out, attendance.check_out),
-                 status = COALESCE(excluded.status, attendance.status), method = 'correction', note = excluded.note`,
-            cid, r.employee_id, r.date, r.requested_check_in, r.requested_check_out,
-            r.requested_status || 'Present', 'correction', note || r.reason, now);
+          const existing = get('SELECT * FROM attendance WHERE company_id = ? AND employee_id = ? AND date = ?', cid, r.employee_id, r.date);
+          const ci = r.requested_check_in || existing?.check_in || null;
+          const co = r.requested_check_out || existing?.check_out || null;
+          const status = r.requested_status || existing?.status || 'Present';
+          const late = status === 'Absent' || !ci ? 0 : lateMinutesFor(cid, r.employee_id, ci);
+          const early = co ? earlyMinutesFor(cid, r.employee_id, co) : 0;
+          run(`INSERT INTO attendance (company_id, employee_id, date, check_in, check_out, status, method, note, late_minutes, early_minutes, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(employee_id, date) DO UPDATE SET check_in = excluded.check_in, check_out = excluded.check_out,
+                 status = excluded.status, method = 'correction', note = excluded.note,
+                 late_minutes = excluded.late_minutes, early_minutes = excluded.early_minutes`,
+            cid, r.employee_id, r.date, ci, co, status, 'correction', note || r.reason, late, early, now);
         }
         audit(cid, actor, `attendanceCorrection.${decision.toLowerCase()}`, 'attendance_correction', id, { note });
         return { ok: true };

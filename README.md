@@ -1,4 +1,4 @@
-# AutoNovaQ HRM
+# Shunno HRM
 
 Multi-tenant HRM SaaS for Bangladeshi companies — employee records, attendance, leave,
 payroll (bank/bKash lists), daily report rating, monthly bonus, recruitment, performance,

@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useT } from '@/lib/i18n';
+import { useTheme } from '@/lib/theme';
 
 export default function Landing() {
   const { t, lang, setLang } = useT();
+  const { theme, toggleTheme } = useTheme();
   const features = [
     ['👥', 'landF1', 'landF1d', 'ic-green'],
     ['📍', 'landF2', 'landF2d', 'ic-blue'],
@@ -17,10 +19,13 @@ export default function Landing() {
     <div className="landing">
       <nav className="land-nav">
         <div className="land-brand">
-          <span className="brand-mark">A</span>
+          <span className="brand-mark">S</span>
           <span>{t('appName')}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button className="icon-btn" onClick={toggleTheme} title={theme === 'dark' ? t('lightMode') : t('darkMode')}>
+            {theme === 'dark' ? '☀️' : '🌙'}
+          </button>
           <div className="lang-switch">
             <button className={lang === 'bn' ? 'on' : ''} onClick={() => setLang('bn')}>বাংলা</button>
             <button className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
@@ -29,7 +34,7 @@ export default function Landing() {
         </div>
       </nav>
       <section className="land-hero">
-        <span className="badge b-green" style={{ marginBottom: 14 }}>AutoNovaQ · hrm.autonovaq.com</span>
+        <span className="badge b-green" style={{ marginBottom: 14 }}>Shunno HRM · HR Platform</span>
         <h1>{t('landTitle')}</h1>
         <p className="lead">{t('landLead')}</p>
         <div className="land-cta">
@@ -47,7 +52,7 @@ export default function Landing() {
         ))}
       </section>
       <footer style={{ textAlign: 'center', padding: '0 0 40px', color: 'var(--muted)', fontSize: 13 }}>
-        © {new Date().getFullYear()} AutoNovaQ — hrm.autonovaq.com
+        © {new Date().getFullYear()} Shunno HRM
       </footer>
     </div>
   );

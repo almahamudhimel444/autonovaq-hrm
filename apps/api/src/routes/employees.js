@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, toMinor, dhakaDate, getSetting } from '../util.js';
-import { hashPassword, employeeForUser } from '../auth.js';
+import { hashPassword, employeeForUser, canApprove } from '../auth.js';
 
 const employees = new Hono();
 
@@ -30,14 +30,35 @@ function createOnboarding(cid, employeeId, joiningDate, userId) {
   }
 }
 
+function addHistory(cid, employeeId, kind, f = {}, note = null, userId = null, effectiveDate = null) {
+  run(`INSERT INTO employee_history (company_id, employee_id, kind, from_designation, to_designation,
+      from_department, to_department, from_branch, to_branch, note, effective_date, created_by, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    cid, employeeId, kind, f.from_designation || null, f.to_designation || null,
+    f.from_department || null, f.to_department || null, f.from_branch || null, f.to_branch || null,
+    note || null, effectiveDate || dhakaDate(), userId, nowIso());
+}
+
+function orgName(table, id) {
+  if (!id) return null;
+  return get(`SELECT name FROM ${table} WHERE id = ?`, id)?.name || null;
+}
+
 employees.get('/employees', (c) => {
   const cid = c.get('companyId');
   const q = (c.req.query('q') || '').trim();
   const status = c.req.query('status');
   const dept = c.req.query('departmentId');
   const branch = c.req.query('branchId');
+  const designation = c.req.query('designationId');
+  // NID image data is large; it is only returned by GET /employees/:id.
   let sql = `
-    SELECT e.*, d.name AS department_name, g.name AS designation_name,
+    SELECT e.id, e.company_id, e.user_id, e.code, e.name, e.email, e.phone, e.address, e.emergency_contact,
+           e.department_id, e.designation_id, e.branch_id, e.shift_id, e.joining_date, e.date_of_birth,
+           e.employment_type, e.status, e.basic_salary_minor, e.house_rent_minor, e.medical_minor,
+           e.transport_minor, e.other_allowance_minor, e.bank_account, e.bkash_number, e.nid_number,
+           e.photo_url, e.exit_note, e.created_at,
+           d.name AS department_name, g.name AS designation_name,
            b.name AS branch_name, s.name AS shift_name,
            (SELECT COUNT(*) FROM onboarding_tasks t WHERE t.employee_id = e.id AND t.done = 0) AS pending_tasks
     FROM employees e
@@ -51,6 +72,7 @@ employees.get('/employees', (c) => {
   if (status) { sql += ' AND e.status = ?'; params.push(status); }
   if (dept) { sql += ' AND e.department_id = ?'; params.push(Number(dept)); }
   if (branch) { sql += ' AND e.branch_id = ?'; params.push(Number(branch)); }
+  if (designation) { sql += ' AND e.designation_id = ?'; params.push(Number(designation)); }
   sql += ' ORDER BY e.id DESC';
   return c.json(all(sql, ...params));
 });
@@ -79,7 +101,25 @@ employees.get('/employees/:id', (c) => {
     UNION ALL
     SELECT 'leave' AS kind, from_date AS date, status, reason AS note, created_at FROM leave_requests WHERE employee_id = ? AND company_id = ?
     ORDER BY date DESC LIMIT 30`, id, cid, id, cid);
-  return c.json({ ...emp, custom, documents, onboarding, history });
+  const career = all(`SELECT h.*, u.name AS created_by_name FROM employee_history h LEFT JOIN users u ON u.id = h.created_by
+    WHERE h.employee_id = ? AND h.company_id = ? ORDER BY h.id DESC`, id, cid);
+  return c.json({ ...emp, custom, documents, onboarding, history, career });
+});
+
+// Promotions / transfers / resignations across the company
+employees.get('/employee-history', (c) => {
+  const cid = c.get('companyId');
+  if (!canApprove(c.get('user').role)) return c.json({ error: 'Not allowed' }, 403);
+  const kind = c.req.query('kind');
+  const employeeId = c.req.query('employeeId');
+  let sql = `SELECT h.*, e.name AS employee_name, e.code AS employee_code, u.name AS created_by_name
+    FROM employee_history h JOIN employees e ON e.id = h.employee_id LEFT JOIN users u ON u.id = h.created_by
+    WHERE h.company_id = ?`;
+  const params = [cid];
+  if (kind) { sql += ' AND h.kind = ?'; params.push(kind); }
+  if (employeeId) { sql += ' AND h.employee_id = ?'; params.push(Number(employeeId)); }
+  sql += ' ORDER BY h.id DESC LIMIT 300';
+  return c.json(all(sql, ...params));
 });
 
 employees.post('/employees', async (c) => {
@@ -97,13 +137,14 @@ employees.post('/employees', async (c) => {
       INSERT INTO employees (company_id, code, name, email, phone, address, emergency_contact,
         department_id, designation_id, branch_id, shift_id, joining_date, date_of_birth, employment_type, status,
         basic_salary_minor, house_rent_minor, medical_minor, transport_minor, other_allowance_minor,
-        bank_account, bkash_number, photo_url, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        bank_account, bkash_number, photo_url, nid_number, nid_front_url, nid_back_url, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       cid, code, b.name, b.email || null, b.phone || null, b.address || null, b.emergency_contact || null,
       b.department_id || null, b.designation_id || null, b.branch_id || null, b.shift_id || null,
       joining, b.date_of_birth || null, b.employment_type || 'full_time', b.status || 'Active',
       toMinor(b.basic_salary), toMinor(b.house_rent), toMinor(b.medical), toMinor(b.transport), toMinor(b.other_allowance),
-      b.bank_account || null, b.bkash_number || null, b.photo_url || null, nowIso()
+      b.bank_account || null, b.bkash_number || null, b.photo_url || null,
+      b.nid_number || null, b.nid_front_url || null, b.nid_back_url || null, nowIso()
     );
     const empId = r.id;
     let userId = null;
@@ -142,6 +183,7 @@ employees.patch('/employees/:id', async (c) => {
     department_id: 'department_id', designation_id: 'designation_id', branch_id: 'branch_id', shift_id: 'shift_id',
     joining_date: 'joining_date', date_of_birth: 'date_of_birth', employment_type: 'employment_type', status: 'status',
     bank_account: 'bank_account', bkash_number: 'bkash_number', photo_url: 'photo_url', code: 'code',
+    nid_number: 'nid_number', nid_front_url: 'nid_front_url', nid_back_url: 'nid_back_url', exit_note: 'exit_note',
   };
   const sets = [];
   const vals = [];
@@ -156,6 +198,25 @@ employees.patch('/employees/:id', async (c) => {
     if (b[k] !== undefined) { sets.push(`${col} = ?`); vals.push(toMinor(b[k])); }
   }
   if (sets.length) run(`UPDATE employees SET ${sets.join(', ')} WHERE id = ? AND company_id = ?`, ...vals, id, cid);
+
+  // Keep a history of job changes (promotion / transfer) and status changes (resignation / inactive).
+  const after = get('SELECT * FROM employees WHERE id = ?', id);
+  const fromDes = orgName('designations', existing.designation_id);
+  const toDes = orgName('designations', after.designation_id);
+  const fromDept = orgName('departments', existing.department_id);
+  const toDept = orgName('departments', after.department_id);
+  const fromBr = orgName('branches', existing.branch_id);
+  const toBr = orgName('branches', after.branch_id);
+  const actor = c.get('user').sub;
+  if (fromDes !== toDes) {
+    addHistory(cid, id, 'promotion', { from_designation: fromDes, to_designation: toDes, from_department: fromDept, to_department: toDept, from_branch: fromBr, to_branch: toBr }, b.note || null, actor);
+  }
+  if (fromDept !== toDept || fromBr !== toBr) {
+    addHistory(cid, id, 'transfer', { from_designation: fromDes, to_designation: toDes, from_department: fromDept, to_department: toDept, from_branch: fromBr, to_branch: toBr }, b.note || null, actor);
+  }
+  if (existing.status !== after.status) {
+    addHistory(cid, id, after.status === 'Resigned' ? 'resignation' : 'status', {}, `${existing.status} → ${after.status}${b.note ? ' · ' + b.note : ''}`, actor);
+  }
   if (b.custom && typeof b.custom === 'object') {
     for (const [fid, value] of Object.entries(b.custom)) {
       run(`INSERT INTO employee_custom_values (company_id, employee_id, field_id, value) VALUES (?,?,?,?)
@@ -181,6 +242,7 @@ employees.post('/employees/:id/resign', async (c) => {
       run('INSERT INTO onboarding_tasks (company_id, employee_id, title, owner, due_date, done, created_at) VALUES (?,?,?,?,?,0,?)',
         cid, id, title, owner, today, nowIso());
     }
+    addHistory(cid, id, 'resignation', {}, b.note || emp.exit_note || null, c.get('user').sub, b.effective_date || today);
     audit(cid, c.get('user').sub, 'employee.resign', 'employee', id, b);
   });
   return c.json(get('SELECT * FROM employees WHERE id = ?', id));

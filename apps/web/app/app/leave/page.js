@@ -13,8 +13,11 @@ export default function LeavePage() {
   const [balances, setBalances] = useState([]);
   const [requests, setRequests] = useState([]);
   const [holidays, setHolidays] = useState([]);
+  const [emps, setEmps] = useState([]);
   const [form, setForm] = useState({ leave_type_id: '', from_date: '', to_date: '', reason: '' });
   const [hf, setHf] = useState({ date: '', name: '' });
+  const [ml, setMl] = useState({ employee_id: '', leave_type_id: '', from_date: '', to_date: '', reason: '' });
+  const [busy, setBusy] = useState(false);
   const isAdmin = user && ['company_admin', 'hr_manager', 'branch_manager', 'accountant'].includes(user.role);
 
   async function load() {
@@ -25,6 +28,7 @@ export default function LeavePage() {
       ]);
       setTypes(rt); setRequests(rq); setHolidays(hd);
       setBalances(await api('/leave/balances' + (empMe ? `?employeeId=${empMe.id}` : '')));
+      if (isAdmin) setEmps(await api('/employees?status=Active'));
     } catch (e) { toast(e.message, true); }
   }
   useEffect(() => { const u = getUser(); setUser(u); }, []);
@@ -41,6 +45,16 @@ export default function LeavePage() {
   async function decide(r, decision) {
     try { await api('/approvals/decide', { method: 'POST', body: { type: 'leave', id: r.id, decision } }); toast(t('saved')); load(); }
     catch (e) { toast(e.message, true); }
+  }
+  async function giveLeave(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api('/leave/manual', { method: 'POST', body: { ...ml, employee_id: Number(ml.employee_id), leave_type_id: Number(ml.leave_type_id) } });
+      setMl({ employee_id: '', leave_type_id: '', from_date: '', to_date: '', reason: '' });
+      toast(t('leaveGranted')); load();
+    } catch (e) { toast(e.message, true); }
+    finally { setBusy(false); }
   }
   async function addHoliday(e) {
     e.preventDefault();
@@ -84,6 +98,34 @@ export default function LeavePage() {
           </div>
         </div>
       )}
+
+      {isAdmin && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <h3>{t('giveLeave')}</h3>
+          <p className="sub">{t('manualLeaveNote')}</p>
+          <form onSubmit={giveLeave}>
+            <div className="row3">
+              <div className="field"><label>{t('employee')} *</label>
+                <select required value={ml.employee_id} onChange={(e) => setMl({ ...ml, employee_id: e.target.value })}>
+                  <option value="">-</option>{emps.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.code})</option>)}
+                </select>
+              </div>
+              <div className="field"><label>{t('leaveType')} *</label>
+                <select required value={ml.leave_type_id} onChange={(e) => setMl({ ...ml, leave_type_id: e.target.value })}>
+                  <option value="">-</option>{types.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </div>
+              <div className="field"><label>{t('reason')}</label><input value={ml.reason} onChange={(e) => setMl({ ...ml, reason: e.target.value })} /></div>
+            </div>
+            <div className="row3">
+              <div className="field"><label>{t('fromDate')} *</label><input type="date" required value={ml.from_date} onChange={(e) => setMl({ ...ml, from_date: e.target.value })} /></div>
+              <div className="field"><label>{t('toDate')} *</label><input type="date" required value={ml.to_date} onChange={(e) => setMl({ ...ml, to_date: e.target.value })} /></div>
+              <div className="field"><label>&nbsp;</label><button className="btn primary" disabled={busy}>{busy ? '...' : t('giveLeave')}</button></div>
+            </div>
+          </form>
+        </div>
+      )}
+
       <div className="card table-wrap" style={{ marginBottom: 14 }}>
         <h3 style={{ marginBottom: 10 }}>{isAdmin ? t('allRequests') : t('myRequests')}</h3>
         <table>
