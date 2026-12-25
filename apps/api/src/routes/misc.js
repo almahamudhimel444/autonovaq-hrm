@@ -23,10 +23,46 @@ misc.post('/expenses', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const employeeId = emp ? emp.id : Number(b.employee_id);
   if (!employeeId || !b.amount) return c.json({ error: 'Amount is required' }, 400);
-  const r = run('INSERT INTO expense_requests (company_id, employee_id, category, amount_minor, expense_date, description, status, created_at) VALUES (?,?,?,?,?,?,?,?)',
-    cid, employeeId, b.category || 'General', toMinor(b.amount), b.expense_date || dhakaDate(), b.description || null, 'Pending', nowIso());
-  audit(cid, user.sub, 'expense.request', 'expense_request', r.id, { amount: b.amount });
+  const target = get('SELECT * FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', employeeId, cid);
+  if (!target) return c.json({ error: 'Employee not found' }, 404);
+  // Owner / partner (company admin) expenses need no approval. The owner can also
+  // give an employee permission (expense_auto_approve), then that employee's expenses need no approval.
+  const owner = ['company_admin', 'superadmin'].includes(user.role);
+  const auto = owner || !!target.expense_auto_approve;
+  const now = nowIso();
+  const r = run('INSERT INTO expense_requests (company_id, employee_id, category, amount_minor, expense_date, description, status, decided_by, decided_at, decision_note, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    cid, employeeId, b.category || 'General', toMinor(b.amount), b.expense_date || dhakaDate(), b.description || null,
+    auto ? 'Approved' : 'Pending', auto ? user.sub : null, auto ? now : null,
+    auto ? (owner ? 'Auto-approved (owner/partner)' : 'Auto-approved (pre-approved by owner)') : null, now);
+  audit(cid, user.sub, auto ? 'expense.autoApprove' : 'expense.request', 'expense_request', r.id, { amount: b.amount, auto });
   return c.json(get('SELECT * FROM expense_requests WHERE id = ?', r.id));
+});
+
+// Per-module trash: jobs, applicants, assets, tickets (soft delete)
+function moveToTrash(table, id, cid, user) {
+  run(`UPDATE ${table} SET deleted_at = ? WHERE id = ? AND company_id = ?`, nowIso(), id, cid);
+  audit(cid, user.sub, `${table}.trash`, table, id, null);
+}
+
+misc.delete('/jobs/:id', (c) => {
+  const cid = c.get('companyId');
+  if (!canApprove(c.get('user').role)) return c.json({ error: 'Not allowed' }, 403);
+  moveToTrash('jobs', Number(c.req.param('id')), cid, c.get('user'));
+  return c.json({ ok: true });
+});
+
+misc.delete('/applicants/:id', (c) => {
+  const cid = c.get('companyId');
+  if (!canApprove(c.get('user').role)) return c.json({ error: 'Not allowed' }, 403);
+  moveToTrash('applicants', Number(c.req.param('id')), cid, c.get('user'));
+  return c.json({ ok: true });
+});
+
+misc.delete('/assets/:id', (c) => {
+  const cid = c.get('companyId');
+  if (!canApprove(c.get('user').role)) return c.json({ error: 'Not allowed' }, 403);
+  moveToTrash('assets', Number(c.req.param('id')), cid, c.get('user'));
+  return c.json({ ok: true });
 });
 
 // ---------- Performance ----------
@@ -57,7 +93,7 @@ misc.post('/performance', async (c) => {
 misc.get('/assets', (c) => {
   const cid = c.get('companyId');
   return c.json(all(`SELECT a.*, e.name AS assigned_employee_name FROM assets a
-    LEFT JOIN employees e ON e.id = a.assigned_employee_id WHERE a.company_id = ? ORDER BY a.id DESC`, cid));
+    LEFT JOIN employees e ON e.id = a.assigned_employee_id WHERE a.company_id = ? AND a.deleted_at IS NULL ORDER BY a.id DESC`, cid));
 });
 
 misc.post('/assets', async (c) => {
@@ -102,7 +138,7 @@ misc.get('/jobs', (c) => {
   const cid = c.get('companyId');
   return c.json(all(`SELECT j.*, d.name AS department_name,
       (SELECT COUNT(*) FROM applicants a WHERE a.job_id = j.id) AS applicant_count
-    FROM jobs j LEFT JOIN departments d ON d.id = j.department_id WHERE j.company_id = ? ORDER BY j.id DESC`, cid));
+    FROM jobs j LEFT JOIN departments d ON d.id = j.department_id WHERE j.company_id = ? AND j.deleted_at IS NULL ORDER BY j.id DESC`, cid));
 });
 
 misc.post('/jobs', async (c) => {
@@ -136,9 +172,9 @@ misc.get('/applicants', (c) => {
   const jobId = c.req.query('jobId');
   const rows = jobId
     ? all(`SELECT a.*, j.title AS job_title FROM applicants a LEFT JOIN jobs j ON j.id = a.job_id
-           WHERE a.company_id = ? AND a.job_id = ? ORDER BY a.id DESC`, cid, Number(jobId))
+           WHERE a.company_id = ? AND a.deleted_at IS NULL AND a.job_id = ? ORDER BY a.id DESC`, cid, Number(jobId))
     : all(`SELECT a.*, j.title AS job_title FROM applicants a LEFT JOIN jobs j ON j.id = a.job_id
-           WHERE a.company_id = ? ORDER BY a.id DESC`, cid);
+           WHERE a.company_id = ? AND a.deleted_at IS NULL ORDER BY a.id DESC`, cid);
   return c.json(rows);
 });
 
@@ -295,9 +331,9 @@ misc.get('/dashboard', (c) => {
   const cid = c.get('companyId');
   const today = dhakaDate();
   const month = dhakaMonth();
-  const total = get('SELECT COUNT(*) AS n FROM employees WHERE company_id = ?', cid).n;
-  const active = get("SELECT COUNT(*) AS n FROM employees WHERE company_id = ? AND status = 'Active'", cid).n;
-  const resigned = get("SELECT COUNT(*) AS n FROM employees WHERE company_id = ? AND status = 'Resigned'", cid).n;
+  const total = get('SELECT COUNT(*) AS n FROM employees WHERE company_id = ? AND deleted_at IS NULL', cid).n;
+  const active = get("SELECT COUNT(*) AS n FROM employees WHERE company_id = ? AND deleted_at IS NULL AND status = 'Active'", cid).n;
+  const resigned = get("SELECT COUNT(*) AS n FROM employees WHERE company_id = ? AND deleted_at IS NULL AND status = 'Resigned'", cid).n;
   const presentToday = get("SELECT COUNT(*) AS n FROM attendance WHERE company_id = ? AND date = ? AND status = 'Present'", cid, today).n;
   const leaveToday = get("SELECT COUNT(*) AS n FROM attendance WHERE company_id = ? AND date = ? AND status = 'Leave'", cid, today).n;
   const wfhToday = get("SELECT COUNT(*) AS n FROM attendance WHERE company_id = ? AND date = ? AND status = 'WFH'", cid, today).n;
@@ -313,7 +349,7 @@ misc.get('/dashboard', (c) => {
   const lastRun = get('SELECT * FROM payroll_runs WHERE company_id = ? ORDER BY month DESC LIMIT 1', cid);
   const headcount = all(`SELECT COALESCE(d.name, 'Unassigned') AS name, COUNT(e.id) AS count
     FROM employees e LEFT JOIN departments d ON d.id = e.department_id
-    WHERE e.company_id = ? AND e.status != 'Resigned' GROUP BY e.department_id ORDER BY count DESC`, cid);
+    WHERE e.company_id = ? AND e.deleted_at IS NULL AND e.status != 'Resigned' GROUP BY e.department_id ORDER BY count DESC`, cid);
   const trend = all(`SELECT date,
       SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) AS present,
       SUM(CASE WHEN status = 'Leave' THEN 1 ELSE 0 END) AS leave,
@@ -321,7 +357,7 @@ misc.get('/dashboard', (c) => {
     FROM attendance WHERE company_id = ? AND date >= date(?, '-6 day') AND date <= ? GROUP BY date ORDER BY date`, cid, today, today);
   const notices = all('SELECT id, title, important, created_at FROM notices WHERE company_id = ? ORDER BY id DESC LIMIT 3', cid);
   const mm = month.slice(5, 7);
-  const celebrationRows = all('SELECT name, date_of_birth, joining_date FROM employees WHERE company_id = ? AND (date_of_birth LIKE ? OR joining_date LIKE ?)', cid, `%-${mm}-%`, `%-${mm}-%`);
+  const celebrationRows = all('SELECT name, date_of_birth, joining_date FROM employees WHERE company_id = ? AND deleted_at IS NULL AND (date_of_birth LIKE ? OR joining_date LIKE ?)', cid, `%-${mm}-%`, `%-${mm}-%`);
 
   // ---- Company money summary (this month, approved records only) ----
   const monthStart = `${month}-01`;
@@ -349,7 +385,7 @@ misc.get('/dashboard', (c) => {
   const hcRows = all(`SELECT e.branch_id, COALESCE(b.name, 'Unassigned') AS branch_name, e.department_id,
       COALESCE(d.name, 'Unassigned') AS department_name, COUNT(e.id) AS count
     FROM employees e LEFT JOIN branches b ON b.id = e.branch_id LEFT JOIN departments d ON d.id = e.department_id
-    WHERE e.company_id = ? AND e.status != 'Resigned'
+    WHERE e.company_id = ? AND e.deleted_at IS NULL AND e.status != 'Resigned'
     GROUP BY e.branch_id, e.department_id ORDER BY branch_name, count DESC`, cid);
   const branchMap = new Map();
   for (const row of hcRows) {

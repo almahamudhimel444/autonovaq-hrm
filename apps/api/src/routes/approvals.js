@@ -33,7 +33,8 @@ approvals.get('/approvals', (c) => {
     ...(admin ? [cid] : [cid, emp?.id || 0]));
   for (const r of leaveRows) items.push({
     key: `leave:${r.id}`, type: 'leave', id: r.id, employee_id: r.employee_id, employee_name: r.employee_name,
-    title: `${r.leave_type_name} (${r.from_date} → ${r.to_date})`, subtitle: `${r.days} day(s) · ${r.reason || ''}`,
+    title: `${r.leave_type_name} (${r.from_date} → ${r.to_date})`,
+    subtitle: `${r.days} day(s) · ${r.pay_type === 'unpaid' ? 'Unpaid' : 'Paid'} · ${r.reason || ''}`,
     status: r.status, created_at: r.created_at, amount_minor: null, requester_user: null,
   });
 
@@ -79,7 +80,8 @@ approvals.get('/approvals', (c) => {
     ...(admin ? [cid] : [cid, emp?.id || 0]));
   for (const r of bonusRows) items.push({
     key: `bonus:${r.id}`, type: 'bonus', id: r.id, employee_id: r.employee_id, employee_name: r.employee_name,
-    title: `Monthly bonus · ${r.month}`, subtitle: `${(r.amount_minor / 100).toFixed(2)} BDT · ${r.reason || ''}`,
+    title: `${r.kind === 'eid' ? 'Eid bonus' : 'Monthly bonus'} · ${r.month}`,
+    subtitle: `${(r.amount_minor / 100).toFixed(2)} BDT${r.calc_type === 'percent' ? ` (${r.percent}% of basic)` : ''} · ${r.reason || ''}`,
     status: r.status, created_at: r.created_at, amount_minor: r.amount_minor,
   });
 

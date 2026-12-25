@@ -170,7 +170,7 @@ engagement.get('/notices', (c) => {
     SELECT n.*,
       (SELECT COUNT(*) FROM notice_reads nr WHERE nr.notice_id = n.id) AS read_count,
       (SELECT COUNT(*) FROM notice_reads nr WHERE nr.notice_id = n.id AND nr.user_id = ?) AS read_by_me
-    FROM notices n WHERE n.company_id = ?
+    FROM notices n WHERE n.company_id = ? AND n.deleted_at IS NULL
     ${admin ? '' : 'AND (n.branch_id IS NULL OR n.branch_id = ?)'}
     ORDER BY n.important DESC, n.id DESC LIMIT 200`, ...(admin ? [user.sub, cid] : [user.sub, cid, branchId || 0]));
   return c.json(rows);
@@ -201,9 +201,9 @@ engagement.delete('/notices/:id', (c) => {
   const user = c.get('user');
   if (!canApprove(user.role)) return c.json({ error: 'Not allowed' }, 403);
   const id = Number(c.req.param('id'));
-  run('DELETE FROM notice_reads WHERE notice_id = ?', id);
-  run('DELETE FROM notices WHERE id = ? AND company_id = ?', id, cid);
-  audit(cid, user.sub, 'notice.delete', 'notice', id, null);
+  // Move to the Notices trash bin (restorable).
+  run('UPDATE notices SET deleted_at = ? WHERE id = ? AND company_id = ?', nowIso(), id, cid);
+  audit(cid, user.sub, 'notice.trash', 'notice', id, null);
   return c.json({ ok: true });
 });
 
@@ -212,7 +212,7 @@ engagement.get('/celebrations', (c) => {
   const cid = c.get('companyId');
   const month = dhakaMonth();
   const mm = month.slice(5, 7);
-  const emps = all('SELECT id, name, code, date_of_birth, joining_date FROM employees WHERE company_id = ?', cid);
+  const emps = all('SELECT id, name, code, date_of_birth, joining_date FROM employees WHERE company_id = ? AND deleted_at IS NULL', cid);
   const birthdays = [];
   const anniversaries = [];
   for (const e of emps) {
@@ -237,9 +237,9 @@ engagement.get('/tickets', (c) => {
   const rows = admin
     ? all(`SELECT t.*, COALESCE(e.name, '—') AS employee_name,
         (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id = t.id) AS reply_count
-        FROM tickets t LEFT JOIN employees e ON e.id = t.employee_id WHERE t.company_id = ? ORDER BY t.id DESC LIMIT 200`, cid)
+        FROM tickets t LEFT JOIN employees e ON e.id = t.employee_id WHERE t.company_id = ? AND t.deleted_at IS NULL ORDER BY t.id DESC LIMIT 200`, cid)
     : all(`SELECT t.*, (SELECT COUNT(*) FROM ticket_replies tr WHERE tr.ticket_id = t.id) AS reply_count
-        FROM tickets t WHERE t.company_id = ? AND t.employee_id = ? ORDER BY t.id DESC`, cid, emp?.id || 0);
+        FROM tickets t WHERE t.company_id = ? AND t.employee_id = ? AND t.deleted_at IS NULL ORDER BY t.id DESC`, cid, emp?.id || 0);
   return c.json(rows);
 });
 

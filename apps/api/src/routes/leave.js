@@ -25,7 +25,8 @@ function ensureBalance(cid, employeeId, leaveTypeId, year) {
 export function applyApprovedLeave(cid, r, actor) {
   const year = Number(r.from_date.slice(0, 4));
   const lt = get('SELECT * FROM leave_types WHERE id = ?', r.leave_type_id);
-  if (lt?.paid && Number(lt.annual_quota) > 0) {
+  const paid = r.pay_type ? r.pay_type === 'paid' : !!lt?.paid;
+  if (paid && lt && Number(lt.annual_quota) > 0) {
     const bal = ensureBalance(cid, r.employee_id, r.leave_type_id, year);
     run('UPDATE leave_balances SET used = used + ? WHERE id = ?', r.days, bal.id);
   }
@@ -42,7 +43,7 @@ export function applyApprovedLeave(cid, r, actor) {
     run(`INSERT INTO attendance (company_id, employee_id, date, status, method, note, created_at)
          VALUES (?,?,?,?,?,?,?)
          ON CONFLICT(employee_id, date) DO UPDATE SET status = 'Leave', method = 'leave', note = excluded.note`,
-      cid, r.employee_id, iso, 'Leave', 'leave', lt?.name || 'Leave', now);
+      cid, r.employee_id, iso, 'Leave', 'leave', `${lt?.name || 'Leave'} (${paid ? 'paid' : 'unpaid'})`, now);
   }
   // Recalculate Draft payroll for every month this leave touches, so it is never deducted.
   let m = r.from_date.slice(0, 7);
@@ -56,7 +57,7 @@ export function applyApprovedLeave(cid, r, actor) {
 
 leave.get('/leave/types', (c) => {
   const cid = c.get('companyId');
-  return c.json(all('SELECT * FROM leave_types WHERE company_id = ? ORDER BY id', cid));
+  return c.json(all('SELECT * FROM leave_types WHERE company_id = ? AND deleted_at IS NULL ORDER BY id', cid));
 });
 
 leave.get('/leave/balances', (c) => {
@@ -70,7 +71,7 @@ leave.get('/leave/balances', (c) => {
       FROM leave_balances lb JOIN employees e ON e.id = lb.employee_id JOIN leave_types lt ON lt.id = lb.leave_type_id
       WHERE lb.company_id = ? AND lb.year = ?`, cid, year));
   }
-  const types = all('SELECT * FROM leave_types WHERE company_id = ? ORDER BY id', cid);
+  const types = all('SELECT * FROM leave_types WHERE company_id = ? AND deleted_at IS NULL ORDER BY id', cid);
   const out = types.map((t) => {
     const row = ensureBalance(cid, employeeId, t.id, year);
     return { leave_type_id: t.id, leave_type_name: t.name, paid: t.paid, year, allocated: row.allocated, used: row.used, remaining: row.allocated - row.used };
@@ -90,19 +91,27 @@ leave.post('/leave/apply', async (c) => {
   if (b.to_date < b.from_date) return c.json({ error: 'To date cannot be before from date' }, 400);
   const lt = get('SELECT * FROM leave_types WHERE id = ? AND company_id = ?', Number(b.leave_type_id), cid);
   if (!lt) return c.json({ error: 'Leave type not found' }, 404);
+  const target = get('SELECT * FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', employeeId, cid);
+  if (!target) return c.json({ error: 'Employee not found' }, 404);
+  const payType = b.pay_type === 'unpaid' ? 'unpaid' : b.pay_type === 'paid' ? 'paid' : (lt.paid ? 'paid' : 'unpaid');
+  // Only permanent employees can apply for unpaid leave. Management can give
+  // paid or unpaid leave to anyone through the manual leave form.
+  if (payType === 'unpaid' && !target.permanent) {
+    return c.json({ error: 'Only permanent employees can apply for unpaid leave. Management can give unpaid leave manually.' }, 403);
+  }
   const weeklyOff = getSetting(cid, 'weeklyOffDays', [5]);
   let days = workingDays(cid, b.from_date, b.to_date, weeklyOff);
   if (days <= 0) days = 1;
   const year = yearOf(b.from_date);
-  if (lt.paid && Number(lt.annual_quota) > 0) {
+  if (payType === 'paid' && Number(lt.annual_quota) > 0) {
     const bal = ensureBalance(cid, employeeId, lt.id, year);
     if (bal.allocated - bal.used < days) {
       return c.json({ error: `Not enough ${lt.name} balance. Remaining: ${bal.allocated - bal.used} day(s)` }, 400);
     }
   }
-  const r = run(`INSERT INTO leave_requests (company_id, employee_id, leave_type_id, from_date, to_date, days, reason, status, created_at)
-    VALUES (?,?,?,?,?,?,?,?,?)`, cid, employeeId, lt.id, b.from_date, b.to_date, days, b.reason || null, 'Pending', nowIso());
-  audit(cid, user.sub, 'leave.apply', 'leave_request', r.id, { days, type: lt.name });
+  const r = run(`INSERT INTO leave_requests (company_id, employee_id, leave_type_id, from_date, to_date, days, pay_type, reason, status, created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`, cid, employeeId, lt.id, b.from_date, b.to_date, days, payType, b.reason || null, 'Pending', nowIso());
+  audit(cid, user.sub, 'leave.apply', 'leave_request', r.id, { days, type: lt.name, payType });
   return c.json(get('SELECT * FROM leave_requests WHERE id = ?', r.id));
 });
 
@@ -118,22 +127,26 @@ leave.post('/leave/manual', async (c) => {
     return c.json({ error: 'Employee, leave type, from date and to date are required' }, 400);
   }
   if (b.to_date < b.from_date) return c.json({ error: 'To date cannot be before from date' }, 400);
-  if (!get('SELECT id FROM employees WHERE id = ? AND company_id = ?', employeeId, cid)) {
+  if (!b.reason || !String(b.reason).trim()) return c.json({ error: 'Reason is required' }, 400);
+  if (!get('SELECT id FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', employeeId, cid)) {
     return c.json({ error: 'Employee not found' }, 404);
   }
-  const lt = get('SELECT * FROM leave_types WHERE id = ? AND company_id = ?', typeId, cid);
+  const lt = get('SELECT * FROM leave_types WHERE id = ? AND company_id = ? AND deleted_at IS NULL', typeId, cid);
   if (!lt) return c.json({ error: 'Leave type not found' }, 404);
+  // Management can give paid or unpaid leave to any employee (including probation,
+  // notice period and interns).
+  const payType = b.pay_type === 'unpaid' ? 'unpaid' : b.pay_type === 'paid' ? 'paid' : (lt.paid ? 'paid' : 'unpaid');
   const weeklyOff = getSetting(cid, 'weeklyOffDays', [5]);
   let days = workingDays(cid, b.from_date, b.to_date, weeklyOff);
   if (days <= 0) days = 1;
   const now = nowIso();
   const actor = user.sub;
   const newId = tx(() => {
-    const res = run(`INSERT INTO leave_requests (company_id, employee_id, leave_type_id, from_date, to_date, days, reason, status, decided_by, decided_at, decision_note, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      cid, employeeId, typeId, b.from_date, b.to_date, days, b.reason || null, 'Approved', actor, now, 'Manual entry by admin', now);
+    const res = run(`INSERT INTO leave_requests (company_id, employee_id, leave_type_id, from_date, to_date, days, pay_type, reason, status, decided_by, decided_at, decision_note, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      cid, employeeId, typeId, b.from_date, b.to_date, days, payType, String(b.reason).trim(), 'Approved', actor, now, `Manual entry by admin (${payType})`, now);
     applyApprovedLeave(cid, get('SELECT * FROM leave_requests WHERE id = ?', res.id), actor);
-    audit(cid, actor, 'leave.manual', 'leave_request', res.id, { employee_id: employeeId, days });
+    audit(cid, actor, 'leave.manual', 'leave_request', res.id, { employee_id: employeeId, days, payType });
     return res.id;
   });
   return c.json(get('SELECT * FROM leave_requests WHERE id = ?', newId));

@@ -306,3 +306,6 @@ tr.att-leave td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
   .row3 { grid-template-columns: 1fr; }
   .content { padding: 18px 14px 70px; }
 }
+
+.kpi-link { transition: transform .12s, border-color .12s; }
+.kpi-link:hover { transform: translateY(-2px); border-color: var(--teal2); }

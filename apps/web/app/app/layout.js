@@ -29,7 +29,7 @@ const ADMIN_NAV = [
     ['expenses', '/app/expenses', '🧾'],
     ['reports', '/app/reports', '📊'],
   ] },
-  { group: 'navSystem', items: [['settings', '/app/settings', '⚙️']] },
+  { group: 'navSystem', items: [['trashBin', '/app/trash', '🗑️'], ['settings', '/app/settings', '⚙️']] },
 ];
 
 const EMPLOYEE_NAV = [

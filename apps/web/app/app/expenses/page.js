@@ -19,7 +19,7 @@ export default function ExpensesPage() {
     try { setRows(await api('/expenses')); } catch (e) { toast(e.message, true); }
   }
   useEffect(() => { setUser(getUser()); }, []);
-  useEffect(() => { if (user) { load(); if (isAdmin) api('/employees?status=Active').then(setEmps); } }, [user]);
+  useEffect(() => { if (user) { load(); if (isAdmin) api('/employees').then(setEmps); } }, [user]);
 
   async function create(e) {
     e.preventDefault();
@@ -37,6 +37,7 @@ export default function ExpensesPage() {
       <div className="grid cols2e" style={{ marginBottom: 14 }}>
         <div className="card">
           <h3>{t('newExpense')}</h3>
+          <p className="sub">{t('autoApproveNote')}</p>
           <form onSubmit={create} style={{ marginTop: 10 }}>
             {isAdmin && (
               <div className="field"><label>{t('employee')}</label>

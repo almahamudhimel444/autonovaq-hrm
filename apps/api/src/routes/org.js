@@ -9,7 +9,7 @@ const org = new Hono();
 function simpleCrud(route, table, fields, label) {
   org.get(`/${route}`, (c) => {
     const cid = c.get('companyId');
-    return c.json(all(`SELECT * FROM ${table} WHERE company_id = ? ORDER BY id DESC`, cid));
+    return c.json(all(`SELECT * FROM ${table} WHERE company_id = ? AND deleted_at IS NULL ORDER BY id DESC`, cid));
   });
   org.post(`/${route}`, async (c) => {
     const cid = c.get('companyId');
@@ -39,7 +39,9 @@ function simpleCrud(route, table, fields, label) {
   org.delete(`/${route}/:id`, (c) => {
     const cid = c.get('companyId');
     const id = Number(c.req.param('id'));
-    run(`DELETE FROM ${table} WHERE id = ? AND company_id = ?`, id, cid);
+    // Move to this module's trash bin; it can be restored or deleted for good from Trash.
+    run(`UPDATE ${table} SET deleted_at = ? WHERE id = ? AND company_id = ?`, nowIso(), id, cid);
+    audit(cid, c.get('user').sub, `${label}.trash`, table, id, null);
     return c.json({ ok: true });
   });
 }

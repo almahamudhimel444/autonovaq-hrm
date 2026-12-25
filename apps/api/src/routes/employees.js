@@ -57,6 +57,7 @@ employees.get('/employees', (c) => {
            e.department_id, e.designation_id, e.branch_id, e.shift_id, e.joining_date, e.date_of_birth,
            e.employment_type, e.status, e.basic_salary_minor, e.house_rent_minor, e.medical_minor,
            e.transport_minor, e.other_allowance_minor, e.bank_account, e.bkash_number, e.nid_number,
+           e.blood_group, e.emergency_name, e.emergency_relation, e.permanent, e.expense_auto_approve,
            e.photo_url, e.exit_note, e.created_at,
            d.name AS department_name, g.name AS designation_name,
            b.name AS branch_name, s.name AS shift_name,
@@ -66,7 +67,7 @@ employees.get('/employees', (c) => {
     LEFT JOIN designations g ON g.id = e.designation_id
     LEFT JOIN branches b ON b.id = e.branch_id
     LEFT JOIN shifts s ON s.id = e.shift_id
-    WHERE e.company_id = ?`;
+    WHERE e.company_id = ? AND e.deleted_at IS NULL`;
   const params = [cid];
   if (q) { sql += ' AND (e.name LIKE ? OR e.code LIKE ? OR e.email LIKE ? OR e.phone LIKE ?)'; params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`); }
   if (status) { sql += ' AND e.status = ?'; params.push(status); }
@@ -88,7 +89,7 @@ employees.get('/employees/:id', (c) => {
     LEFT JOIN designations g ON g.id = e.designation_id
     LEFT JOIN branches b ON b.id = e.branch_id
     LEFT JOIN shifts s ON s.id = e.shift_id
-    WHERE e.id = ? AND e.company_id = ?`, id, cid);
+    WHERE e.id = ? AND e.company_id = ? AND e.deleted_at IS NULL`, id, cid);
   if (!emp) return c.json({ error: 'Employee not found' }, 404);
   const custom = all(`
     SELECT cf.id AS field_id, cf.label, cf.type, cf.required, cf.options_json, cv.value
@@ -137,14 +138,18 @@ employees.post('/employees', async (c) => {
       INSERT INTO employees (company_id, code, name, email, phone, address, emergency_contact,
         department_id, designation_id, branch_id, shift_id, joining_date, date_of_birth, employment_type, status,
         basic_salary_minor, house_rent_minor, medical_minor, transport_minor, other_allowance_minor,
-        bank_account, bkash_number, photo_url, nid_number, nid_front_url, nid_back_url, created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        bank_account, bkash_number, photo_url, nid_number, nid_front_url, nid_back_url,
+        blood_group, emergency_name, emergency_relation, permanent, expense_auto_approve, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       cid, code, b.name, b.email || null, b.phone || null, b.address || null, b.emergency_contact || null,
       b.department_id || null, b.designation_id || null, b.branch_id || null, b.shift_id || null,
       joining, b.date_of_birth || null, b.employment_type || 'full_time', b.status || 'Active',
       toMinor(b.basic_salary), toMinor(b.house_rent), toMinor(b.medical), toMinor(b.transport), toMinor(b.other_allowance),
       b.bank_account || null, b.bkash_number || null, b.photo_url || null,
-      b.nid_number || null, b.nid_front_url || null, b.nid_back_url || null, nowIso()
+      b.nid_number || null, b.nid_front_url || null, b.nid_back_url || null,
+      b.blood_group || null, b.emergency_name || null, b.emergency_relation || null,
+      b.permanent === undefined ? 1 : (b.permanent ? 1 : 0),
+      (b.expense_auto_approve && ['company_admin', 'superadmin'].includes(c.get('user').role)) ? 1 : 0, nowIso()
     );
     const empId = r.id;
     let userId = null;
@@ -175,15 +180,23 @@ employees.post('/employees', async (c) => {
 employees.patch('/employees/:id', async (c) => {
   const cid = c.get('companyId');
   const id = Number(c.req.param('id'));
-  const existing = get('SELECT * FROM employees WHERE id = ? AND company_id = ?', id, cid);
+  const existing = get('SELECT * FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', id, cid);
   if (!existing) return c.json({ error: 'Employee not found' }, 404);
   const b = await c.req.json().catch(() => ({}));
+  if (b.expense_auto_approve !== undefined && !['company_admin', 'superadmin'].includes(c.get('user').role)) {
+    return c.json({ error: 'Only the owner or company admin can change expense auto-approval' }, 403);
+  }
+  for (const f of ['permanent', 'expense_auto_approve']) {
+    if (b[f] !== undefined) b[f] = b[f] ? 1 : 0;
+  }
   const map = {
     name: 'name', email: 'email', phone: 'phone', address: 'address', emergency_contact: 'emergency_contact',
     department_id: 'department_id', designation_id: 'designation_id', branch_id: 'branch_id', shift_id: 'shift_id',
     joining_date: 'joining_date', date_of_birth: 'date_of_birth', employment_type: 'employment_type', status: 'status',
     bank_account: 'bank_account', bkash_number: 'bkash_number', photo_url: 'photo_url', code: 'code',
     nid_number: 'nid_number', nid_front_url: 'nid_front_url', nid_back_url: 'nid_back_url', exit_note: 'exit_note',
+    blood_group: 'blood_group', emergency_name: 'emergency_name', emergency_relation: 'emergency_relation',
+    permanent: 'permanent', expense_auto_approve: 'expense_auto_approve',
   };
   const sets = [];
   const vals = [];
@@ -226,6 +239,23 @@ employees.patch('/employees/:id', async (c) => {
   }
   audit(cid, c.get('user').sub, 'employee.update', 'employee', id, b);
   return c.json(get('SELECT * FROM employees WHERE id = ?', id));
+});
+
+// Move an employee to the trash bin (soft delete). Money / payroll records stay intact.
+employees.delete('/employees/:id', (c) => {
+  const cid = c.get('companyId');
+  const user = c.get('user');
+  if (!canApprove(user.role)) return c.json({ error: 'Not allowed' }, 403);
+  const id = Number(c.req.param('id'));
+  const emp = get('SELECT * FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', id, cid);
+  if (!emp) return c.json({ error: 'Employee not found' }, 404);
+  if (emp.user_id === user.sub) return c.json({ error: 'You cannot delete your own employee record' }, 400);
+  tx(() => {
+    run('UPDATE employees SET deleted_at = ?, status = ? WHERE id = ? AND company_id = ?', nowIso(), 'Inactive', id, cid);
+    run("UPDATE users SET status = 'disabled' WHERE employee_id = ? AND company_id = ?", id, cid);
+    audit(cid, user.sub, 'employee.trash', 'employee', id, { name: emp.name, code: emp.code });
+  });
+  return c.json({ ok: true });
 });
 
 // Resign / leave: create exit steps and mark resigned

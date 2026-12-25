@@ -25,6 +25,20 @@ function ensureColumn(table, column, definition) {
 ensureColumn('employees', 'nid_number', 'TEXT');
 ensureColumn('employees', 'nid_front_url', 'TEXT');
 ensureColumn('employees', 'nid_back_url', 'TEXT');
+ensureColumn('employees', 'blood_group', 'TEXT');
+ensureColumn('employees', 'emergency_name', 'TEXT');
+ensureColumn('employees', 'emergency_relation', 'TEXT');
+ensureColumn('employees', 'permanent', 'INTEGER NOT NULL DEFAULT 1');
+ensureColumn('employees', 'expense_auto_approve', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('employees', 'deleted_at', 'TEXT');
+ensureColumn('leave_requests', 'pay_type', "TEXT NOT NULL DEFAULT 'paid'");
+ensureColumn('bonuses', 'kind', "TEXT NOT NULL DEFAULT 'regular'");
+ensureColumn('bonuses', 'calc_type', "TEXT NOT NULL DEFAULT 'fixed'");
+ensureColumn('bonuses', 'percent', 'REAL');
+// Soft-delete (per-module trash bin) columns
+for (const t of ['branches', 'departments', 'designations', 'shifts', 'leave_types', 'holidays', 'notices', 'jobs', 'applicants', 'assets', 'tickets']) {
+  ensureColumn(t, 'deleted_at', 'TEXT');
+}
 
 function clean(params) {
   return params.map((p) => (p === undefined ? null : typeof p === 'boolean' ? (p ? 1 : 0) : p));

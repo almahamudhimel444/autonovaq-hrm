@@ -9,6 +9,7 @@ import approvals from './routes/approvals.js';
 import payroll from './routes/payroll.js';
 import engagement from './routes/engagement.js';
 import misc from './routes/misc.js';
+import trash from './routes/trash.js';
 import { requireAuth } from './auth.js';
 
 const app = new Hono();
@@ -37,6 +38,7 @@ tenant.route('/', approvals);
 tenant.route('/', payroll);
 tenant.route('/', engagement);
 tenant.route('/', misc);
+tenant.route('/', trash);
 
 api.route('/', tenant);
 app.route('/api/v1', api);

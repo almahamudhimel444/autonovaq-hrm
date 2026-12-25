@@ -20,7 +20,16 @@ function AdminDashboard() {
   const { t, fmtNum, fmtMoney } = useT();
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
-  useEffect(() => { api('/dashboard').then(setD).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api('/dashboard')
+      .then((res) => { if (alive) { setD(res); setErr(''); } })
+      .catch((e) => { if (alive) setErr(e.message); });
+    load();
+    const timer = setInterval(load, 30000);
+    window.addEventListener('focus', load);
+    return () => { alive = false; clearInterval(timer); window.removeEventListener('focus', load); };
+  }, []);
   if (err) return <div className="empty">{err}</div>;
   if (!d) return <div className="empty">...</div>;
   const fin = d.finance || {};
@@ -33,10 +42,10 @@ function AdminDashboard() {
     <>
       <PageHead title={t('dashboard')} subtitle={`${d.today} · ${t('month')} ${d.month}`} />
       <div className="grid kpis" style={{ marginBottom: 14 }}>
-        <div className="card kpi"><div className="ic ic-green">👥</div><div><div className="num">{fmtNum(d.employees.total)}</div><div className="lbl">{t('kpiEmployees')}</div></div></div>
-        <div className="card kpi"><div className="ic ic-blue">📍</div><div><div className="num">{fmtNum(d.todayAttendance.present)}</div><div className="lbl">{t('kpiPresentToday')}</div><div className="tiny muted">{t('leave')}: {fmtNum(d.todayAttendance.leave)} · {t('late')}: {fmtNum(d.todayAttendance.late)}</div></div></div>
-        <div className="card kpi"><div className="ic ic-amber">✅</div><div><div className="num">{fmtNum(d.pendingApprovals)}</div><div className="lbl">{t('kpiPending')}</div></div></div>
-        <div className="card kpi"><div className="ic ic-violet">🎁</div><div><div className="num">{d.payroll ? fmtMoney(d.payroll.totalNet) : '—'}</div><div className="lbl">{t('kpiPayroll')} {d.payroll ? `· ${d.payroll.month}` : ''}</div>{d.payroll && <div className="tiny"><StatusBadge status={d.payroll.status} /></div>}</div></div>
+        <Link href="/app/employees" className="card kpi kpi-link"><div className="ic ic-green">👥</div><div><div className="num">{fmtNum(d.employees.total)}</div><div className="lbl">{t('kpiEmployees')}</div><div className="tiny muted">{t('active')}: {fmtNum(d.employees.active)} · {t('resigned')}: {fmtNum(d.employees.resigned)}</div></div></Link>
+        <Link href="/app/attendance" className="card kpi kpi-link"><div className="ic ic-blue">📍</div><div><div className="num">{fmtNum(d.todayAttendance.present)}</div><div className="lbl">{t('kpiPresentToday')}</div><div className="tiny muted">{t('leave')}: {fmtNum(d.todayAttendance.leave)} · {t('late')}: {fmtNum(d.todayAttendance.late)}</div></div></Link>
+        <Link href="/app/approvals" className="card kpi kpi-link"><div className="ic ic-amber">✅</div><div><div className="num">{fmtNum(d.pendingApprovals)}</div><div className="lbl">{t('kpiPending')}</div></div></Link>
+        <Link href="/app/payroll" className="card kpi kpi-link"><div className="ic ic-violet">🎁</div><div><div className="num">{d.payroll ? fmtMoney(d.payroll.totalNet) : '—'}</div><div className="lbl">{t('kpiPayroll')} {d.payroll ? `· ${d.payroll.month}` : ''}</div>{d.payroll && <div className="tiny"><StatusBadge status={d.payroll.status} /></div>}</div></Link>
       </div>
 
       <div className="fin-grid">

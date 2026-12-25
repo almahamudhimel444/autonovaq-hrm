@@ -40,19 +40,22 @@ CREATE TABLE IF NOT EXISTS branches (
   address TEXT,
   lat REAL,
   lng REAL,
-  geofence_radius_m INTEGER DEFAULT 200
+  geofence_radius_m INTEGER DEFAULT 200,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS departments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id INTEGER NOT NULL,
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS designations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id INTEGER NOT NULL,
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS shifts (
@@ -62,7 +65,8 @@ CREATE TABLE IF NOT EXISTS shifts (
   start_time TEXT NOT NULL DEFAULT '09:00',
   end_time TEXT NOT NULL DEFAULT '18:00',
   grace_minutes INTEGER NOT NULL DEFAULT 10,
-  weekly_off_days TEXT NOT NULL DEFAULT '5'
+  weekly_off_days TEXT NOT NULL DEFAULT '5',
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS employees (
@@ -94,7 +98,13 @@ CREATE TABLE IF NOT EXISTS employees (
   nid_number TEXT,
   nid_front_url TEXT,
   nid_back_url TEXT,
+  blood_group TEXT,
+  emergency_name TEXT,
+  emergency_relation TEXT,
+  permanent INTEGER NOT NULL DEFAULT 1,
+  expense_auto_approve INTEGER NOT NULL DEFAULT 0,
   exit_note TEXT,
+  deleted_at TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(company_id, code)
 );
@@ -188,7 +198,8 @@ CREATE TABLE IF NOT EXISTS leave_types (
   company_id INTEGER NOT NULL,
   name TEXT NOT NULL,
   annual_quota INTEGER NOT NULL DEFAULT 0,
-  paid INTEGER NOT NULL DEFAULT 1
+  paid INTEGER NOT NULL DEFAULT 1,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS leave_balances (
@@ -210,6 +221,7 @@ CREATE TABLE IF NOT EXISTS leave_requests (
   from_date TEXT NOT NULL,
   to_date TEXT NOT NULL,
   days REAL NOT NULL,
+  pay_type TEXT NOT NULL DEFAULT 'paid',
   reason TEXT,
   status TEXT NOT NULL DEFAULT 'Pending',
   decided_by INTEGER,
@@ -222,7 +234,8 @@ CREATE TABLE IF NOT EXISTS holidays (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   company_id INTEGER NOT NULL,
   date TEXT NOT NULL,
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS payroll_runs (
@@ -318,6 +331,9 @@ CREATE TABLE IF NOT EXISTS bonuses (
   company_id INTEGER NOT NULL,
   employee_id INTEGER NOT NULL,
   month TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'regular',
+  calc_type TEXT NOT NULL DEFAULT 'fixed',
+  percent REAL,
   amount_minor INTEGER NOT NULL,
   reason TEXT,
   status TEXT NOT NULL DEFAULT 'Pending',
@@ -335,7 +351,8 @@ CREATE TABLE IF NOT EXISTS notices (
   branch_id INTEGER,
   important INTEGER NOT NULL DEFAULT 0,
   created_by INTEGER,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS notice_reads (
@@ -370,7 +387,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   type TEXT DEFAULT 'full_time',
   description TEXT,
   status TEXT NOT NULL DEFAULT 'Open',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS applicants (
@@ -384,7 +402,8 @@ CREATE TABLE IF NOT EXISTS applicants (
   status TEXT NOT NULL DEFAULT 'Applied',
   interview_at TEXT,
   notes TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS onboarding_tasks (
@@ -422,7 +441,8 @@ CREATE TABLE IF NOT EXISTS assets (
   status TEXT NOT NULL DEFAULT 'Available',
   assigned_employee_id INTEGER,
   assigned_at TEXT,
-  returned_at TEXT
+  returned_at TEXT,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS recognitions (
@@ -463,7 +483,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   body TEXT NOT NULL,
   priority TEXT NOT NULL DEFAULT 'Normal',
   status TEXT NOT NULL DEFAULT 'Open',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS ticket_replies (

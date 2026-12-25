@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
-import { nowIso, audit, dhakaMonth, toMinor, getSetting, csvResponse } from '../util.js';
+import { nowIso, audit, dhakaMonth, toMinor, getSetting, csvResponse, workingDays } from '../util.js';
 import { canApprove, employeeForUser } from '../auth.js';
 
 const payroll = new Hono();
@@ -39,10 +39,15 @@ function calcItem(cid, emp, month, overrides = {}) {
   const overtime = overrides.overtime !== undefined ? Number(overrides.overtime) : 0;
   const festival = overrides.festival_bonus !== undefined ? Number(overrides.festival_bonus) : 0;
   const monthlyBonus = get(
-    "SELECT COALESCE(SUM(amount_minor),0) AS s FROM bonuses WHERE company_id = ? AND employee_id = ? AND month = ? AND status = 'Approved'",
+    "SELECT COALESCE(SUM(amount_minor),0) AS s FROM bonuses WHERE company_id = ? AND employee_id = ? AND month = ? AND status = 'Approved' AND COALESCE(kind, 'regular') != 'eid'",
     cid, emp.id, month
   ).s;
-  const gross = grossBase + overtime + Number(festival) + Number(monthlyBonus);
+  // Eid bonus is a festival bonus and is added separately in the payslip.
+  const eidBonus = get(
+    "SELECT COALESCE(SUM(amount_minor),0) AS s FROM bonuses WHERE company_id = ? AND employee_id = ? AND month = ? AND status = 'Approved' AND kind = 'eid'",
+    cid, emp.id, month
+  ).s;
+  const gross = grossBase + overtime + Number(festival) + Number(eidBonus) + Number(monthlyBonus);
 
   const [start, end] = monthRange(month);
   // Absent days, but never count a day that is covered by an approved leave request.
@@ -59,9 +64,22 @@ function calcItem(cid, emp, month, overrides = {}) {
     "SELECT COUNT(*) AS n FROM attendance WHERE company_id = ? AND employee_id = ? AND date >= ? AND date <= ? AND late_minutes > 0",
     cid, emp.id, start, end
   ).n;
+  // Unpaid approved leave days in this month are deducted (paid leave is never deducted).
+  const weeklyOff = getSetting(cid, 'weeklyOffDays', [5]);
+  let unpaidLeaveDays = 0;
+  const unpaidLeaves = all(
+    "SELECT from_date, to_date FROM leave_requests WHERE company_id = ? AND employee_id = ? AND status = 'Approved' AND COALESCE(pay_type, 'paid') = 'unpaid' AND from_date <= ? AND to_date >= ?",
+    cid, emp.id, end, start
+  );
+  for (const l of unpaidLeaves) {
+    const s = l.from_date > start ? l.from_date : start;
+    const e = l.to_date < end ? l.to_date : end;
+    unpaidLeaveDays += workingDays(cid, s, e, weeklyOff);
+  }
   const dailyRate = Math.round(grossBase / 30);
   const absentDeduction = (p.absentDeductionMode === 'none') ? 0 : absentDays * dailyRate;
   const lateDeduction = lateDays * Number(p.lateDeductionMinor || 0);
+  const unpaidLeaveDeduction = unpaidLeaveDays * dailyRate;
 
   const advances = get(
     "SELECT COALESCE(SUM(amount_minor),0) AS s FROM advance_salaries WHERE company_id = ? AND employee_id = ? AND status = 'Approved' AND recovery_done = 0 AND (month = ? OR month IS NULL)",
@@ -74,20 +92,20 @@ function calcItem(cid, emp, month, overrides = {}) {
   const pfEmployee = Math.round(basic * Number(p.pfEmployeeRate || 0) / 100);
   const tax = calcTax(p.taxSlabs, gross * 12);
   const otherDeduction = overrides.other_deduction !== undefined ? Number(overrides.other_deduction) : 0;
-  const totalDeduction = absentDeduction + lateDeduction + advances + loanDeduction + tax + pfEmployee + otherDeduction;
+  const totalDeduction = absentDeduction + lateDeduction + unpaidLeaveDeduction + advances + loanDeduction + tax + pfEmployee + otherDeduction;
   const net = gross - totalDeduction;
 
   return {
     basic, house_rent: house, medical, transport, other_allowance: other,
-    overtime, festival_bonus: Number(festival), monthly_bonus: Number(monthlyBonus),
+    overtime, festival_bonus: Number(festival) + Number(eidBonus), monthly_bonus: Number(monthlyBonus),
     gross,
-    absent_deduction: absentDeduction + lateDeduction,
+    absent_deduction: absentDeduction + lateDeduction + unpaidLeaveDeduction,
     advance_deduction: advances,
     loan_deduction: loanDeduction,
     tax, pf_employee: pfEmployee, other_deduction: otherDeduction,
     net,
     details: {
-      absentDays, lateDays, lateDeduction, dailyRate,
+      absentDays, lateDays, lateDeduction, unpaidLeaveDays, unpaidLeaveDeduction, dailyRate,
       pfCompanyMinor: Math.round(basic * Number(p.pfCompanyRate || 0) / 100),
       overtimeRateMinor: Number(p.overtimeRateMinor || 0),
       attendanceDeductionMode: p.absentDeductionMode || 'daily',
@@ -160,7 +178,7 @@ payroll.post('/payroll/runs', async (c) => {
   const runId = tx(() => {
     const r = run("INSERT INTO payroll_runs (company_id, month, status, note, created_by, created_at) VALUES (?,?,?,?,?,?)",
       cid, month, 'Draft', b.note || null, user.sub, nowIso());
-    const emps = all("SELECT * FROM employees WHERE company_id = ? AND status != 'Resigned'", cid);
+    const emps = all("SELECT * FROM employees WHERE company_id = ? AND deleted_at IS NULL AND status != 'Resigned'", cid);
     for (const e of emps) saveItem(cid, r.id, e, month, {});
     audit(cid, user.sub, 'payroll.create', 'payroll_run', r.id, { month });
     return r.id;
@@ -179,7 +197,7 @@ payroll.post('/payroll/runs/:id/process', (c) => {
     return c.json({ error: 'Payroll already processed' }, 409);
   }
   tx(() => {
-    const emps = all("SELECT * FROM employees WHERE company_id = ? AND status != 'Resigned'", cid);
+    const emps = all("SELECT * FROM employees WHERE company_id = ? AND deleted_at IS NULL AND status != 'Resigned'", cid);
     for (const e of emps) {
       const existing = get('SELECT overtime, festival_bonus, other_deduction FROM payroll_items WHERE run_id = ? AND employee_id = ?', id, e.id);
       saveItem(cid, id, e, runRow.month, existing ? { overtime: existing.overtime, festival_bonus: existing.festival_bonus, other_deduction: existing.other_deduction } : {});
@@ -336,12 +354,62 @@ payroll.post('/bonuses', async (c) => {
   const user = c.get('user');
   if (!canApprove(user.role)) return c.json({ error: 'Not allowed' }, 403);
   const b = await c.req.json().catch(() => ({}));
-  if (!b.employee_id || !b.amount) return c.json({ error: 'Employee and amount are required' }, 400);
+  if (!b.employee_id) return c.json({ error: 'Employee is required' }, 400);
   const month = b.month || dhakaMonth();
-  const r = run('INSERT INTO bonuses (company_id, employee_id, month, amount_minor, reason, status, created_by, created_at) VALUES (?,?,?,?,?,?,?,?)',
-    cid, b.employee_id, month, toMinor(b.amount), b.reason || null, 'Pending', user.sub, nowIso());
-  audit(cid, user.sub, 'bonus.create', 'bonus', r.id, { employee_id: b.employee_id, amount: b.amount, month });
+  const emp = get('SELECT * FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', Number(b.employee_id), cid);
+  if (!emp) return c.json({ error: 'Employee not found' }, 404);
+  const kind = b.kind === 'eid' ? 'eid' : 'regular';
+  let calcType = 'fixed';
+  let percent = null;
+  let amountMinor;
+  if (b.calc_type === 'percent') {
+    calcType = 'percent';
+    percent = Number(b.percent);
+    if (!Number.isFinite(percent) || percent <= 0) return c.json({ error: 'Percent must be more than 0' }, 400);
+    // Percent is always calculated on basic salary.
+    amountMinor = Math.round(Number(emp.basic_salary_minor || 0) * percent / 100);
+    if (amountMinor <= 0) return c.json({ error: 'Basic salary is 0, so percent bonus is 0' }, 400);
+  } else {
+    amountMinor = toMinor(b.amount);
+    if (amountMinor <= 0) return c.json({ error: 'Amount is required' }, 400);
+  }
+  const r = run('INSERT INTO bonuses (company_id, employee_id, month, kind, calc_type, percent, amount_minor, reason, status, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    cid, emp.id, month, kind, calcType, percent, amountMinor, b.reason || null, 'Pending', user.sub, nowIso());
+  audit(cid, user.sub, 'bonus.create', 'bonus', r.id, { employee_id: emp.id, amount_minor: amountMinor, month, kind, calcType, percent });
   return c.json(get('SELECT * FROM bonuses WHERE id = ?', r.id));
+});
+
+// Bulk bonus: same bonus for many employees at once (fixed amount or % of basic). Eid bonus is a separate kind.
+payroll.post('/bonuses/bulk', async (c) => {
+  const cid = c.get('companyId');
+  const user = c.get('user');
+  if (!canApprove(user.role)) return c.json({ error: 'Not allowed' }, 403);
+  const b = await c.req.json().catch(() => ({}));
+  const ids = Array.isArray(b.employee_ids) ? b.employee_ids.map(Number).filter(Boolean) : [];
+  if (!ids.length) return c.json({ error: 'Select at least one employee' }, 400);
+  const month = b.month || dhakaMonth();
+  const kind = b.kind === 'eid' ? 'eid' : 'regular';
+  const calcType = b.calc_type === 'percent' ? 'percent' : 'fixed';
+  const percent = calcType === 'percent' ? Number(b.percent) : null;
+  const fixedMinor = calcType === 'fixed' ? toMinor(b.amount) : 0;
+  if (calcType === 'percent' && (!Number.isFinite(percent) || percent <= 0)) return c.json({ error: 'Percent must be more than 0' }, 400);
+  if (calcType === 'fixed' && fixedMinor <= 0) return c.json({ error: 'Amount is required' }, 400);
+  const now = nowIso();
+  const created = [];
+  const skipped = [];
+  tx(() => {
+    for (const id of ids) {
+      const emp = get('SELECT * FROM employees WHERE id = ? AND company_id = ? AND deleted_at IS NULL', id, cid);
+      if (!emp) { skipped.push({ employee_id: id, reason: 'Not found' }); continue; }
+      const amountMinor = calcType === 'percent' ? Math.round(Number(emp.basic_salary_minor || 0) * percent / 100) : fixedMinor;
+      if (amountMinor <= 0) { skipped.push({ employee_id: id, reason: 'Basic salary is 0' }); continue; }
+      const r = run('INSERT INTO bonuses (company_id, employee_id, month, kind, calc_type, percent, amount_minor, reason, status, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        cid, id, month, kind, calcType, percent, amountMinor, b.reason || null, 'Pending', user.sub, now);
+      created.push({ id: r.id, employee_id: id, amount_minor: amountMinor });
+    }
+    audit(cid, user.sub, 'bonus.bulk', 'bonus', null, { count: created.length, month, kind, calcType, percent, amount: b.amount });
+  });
+  return c.json({ ok: true, count: created.length, created, skipped });
 });
 
 // Employee self: my payslips

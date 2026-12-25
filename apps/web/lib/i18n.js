@@ -168,6 +168,26 @@ const en = {
   // leave
   giveLeave: 'Give leave (manual)', manualLeaveNote: 'Admin can record leave directly. It is saved as Approved and updates attendance and draft payroll.',
   leaveGranted: 'Leave recorded',
+  // employee extras
+  bloodGroup: 'Blood group', emergencyName: 'Emergency contact name', emergencyRelation: 'Relation',
+  permanentEmp: 'Permanent employee', autoApproveExpenses: 'Auto-approve this employee\'s expenses (owner permission)',
+  manageOrg: 'Departments · Designations · Branches', orgManageHint: 'Add departments, designations (posts) and branches here before adding employees.',
+  moveToTrash: 'Move to trash', deleteEmployee: 'Delete employee', confirmTrashEmployee: 'Move this employee to the trash bin? Records stay safe and can be restored.',
+  // trash bin
+  trashBin: 'Trash bin', trashNote: 'Deleted items stay here until you restore them or delete them for good. Payroll and money records are never deleted.',
+  restore: 'Restore', deleteForever: 'Delete forever', confirmDeleteForever: 'Delete this item for good? This cannot be undone.',
+  deletedAt: 'Deleted', trashEmpty: 'Trash is empty', inactiveOnly: 'Inactive',
+  // leave pay type
+  paid: 'Paid', unpaid: 'Unpaid', payType: 'Paid or unpaid', paidLeaveOpt: 'Paid leave', unpaidLeaveOpt: 'Unpaid leave (no salary)',
+  permanentOnlyUnpaid: 'Only permanent employees can apply for unpaid leave. Management can give unpaid leave manually.',
+  reasonRequired: 'Reason is required', statusNote: 'Status',
+  // bonus
+  bulkBonus: 'Bulk bonus', eidBonus: 'Eid bonus', regularBonus: 'Monthly bonus', bonusKind: 'Bonus type',
+  fixedBonus: 'Fixed amount', percentBonus: 'Percent of basic salary', percent: 'Percent (%)', amountOrPercent: 'Amount (৳) / Percent (%)',
+  selectEmployees: 'Select employees', selectAll: 'Select all', bonusCalc: 'Bonus calculated on basic salary',
+  // expenses
+  autoApproveNote: 'Owner / partner expenses are approved automatically. Employees with owner permission also need no approval.',
+  autoApproved: 'Auto-approved',
 };
 
 const bn = {
@@ -306,6 +326,21 @@ const bn = {
   clickRowHint: 'সারিতে ক্লিক করলে নিচের ফর্মে সম্পাদনা করা যাবে।',
   giveLeave: 'ছুটি দিন (ম্যানুয়াল)', manualLeaveNote: 'অ্যাডমিন সরাসরি ছুটি লিখে দিতে পারেন। এটি অনুমোদিত হিসেবে সংরক্ষিত হয় এবং উপস্থিতি ও খসড়া বেতন হালনাগাদ হয়।',
   leaveGranted: 'ছুটি লিপিবদ্ধ হয়েছে',
+  bloodGroup: 'রক্তের গ্রুপ', emergencyName: 'জরুরি যোগাযোগের নাম', emergencyRelation: 'সম্পর্ক',
+  permanentEmp: 'স্থায়ী কর্মী', autoApproveExpenses: 'এই কর্মীর খরচ বিনা অনুমোদনে মঞ্জুর করুন (মালিকের অনুমতি)',
+  manageOrg: 'বিভাগ · পদবি · শাখা', orgManageHint: 'কর্মী যোগ করার আগে এখানে বিভাগ, পদবি ও শাখা যোগ করুন।',
+  moveToTrash: 'ট্র্যাশে পাঠান', deleteEmployee: 'কর্মী মুছুন', confirmTrashEmployee: 'এই কর্মীকে ট্র্যাশ বিনে পাঠাবেন? তথ্য নিরাপদ থাকবে এবং ফিরিয়ে আনা যাবে।',
+  trashBin: 'ট্র্যাশ বিন', trashNote: 'মুছে ফেলা আইটেম ফিরিয়ে আনা বা স্থায়ীভাবে মুছতে পারবেন। বেতন ও টাকার রেকর্ড কখনো মুছে যায় না।',
+  restore: 'ফিরিয়ে আনুন', deleteForever: 'স্থায়ীভাবে মুছুন', confirmDeleteForever: 'স্থায়ীভাবে মুছবেন? এটি আর ফেরানো যাবে না।',
+  deletedAt: 'মুছে ফেলার সময়', trashEmpty: 'ট্র্যাশ খালি', inactiveOnly: 'নিষ্ক্রিয়',
+  paid: 'বেতনসহ', unpaid: 'বেতনবিহীন', payType: 'বেতনসহ বা বেতনবিহীন', paidLeaveOpt: 'বেতনসহ ছুটি', unpaidLeaveOpt: 'বেতনবিহীন ছুটি',
+  permanentOnlyUnpaid: 'শুধু স্থায়ী কর্মীরা বেতনবিহীন ছুটির আবেদন করতে পারবেন। ম্যানেজমেন্ট সরাসরি বেতনবিহীন ছুটি দিতে পারবেন।',
+  reasonRequired: 'কারণ আবশ্যক', statusNote: 'অবস্থা',
+  bulkBonus: 'বাল্ক বোনাস', eidBonus: 'ঈদ বোনাস', regularBonus: 'মাসিক বোনাস', bonusKind: 'বোনাসের ধরন',
+  fixedBonus: 'নির্দিষ্ট টাকা', percentBonus: 'মূল বেতনের শতাংশ', percent: 'শতাংশ (%)', amountOrPercent: 'টাকা (৳) / শতাংশ (%)',
+  selectEmployees: 'কর্মী নির্বাচন করুন', selectAll: 'সবাইকে বাছুন', bonusCalc: 'বোনাস মূল বেতনের ওপর হিসাব হয়',
+  autoApproveNote: 'মালিক / পার্টনারের খরচ স্বয়ংক্রিয়ভাবে অনুমোদিত হয়। মালিকের অনুমতি পাওয়া কর্মীর খরচেও অনুমোদন লাগে না।',
+  autoApproved: 'স্বয়ংক্রিয় অনুমোদিত',
 };
 
 const dict = { en, bn };

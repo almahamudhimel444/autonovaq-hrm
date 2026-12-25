@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, getUser } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { PageHead, Modal, StatusBadge, useToast } from '@/components/ui';
 
 const EMPTY = {
   code: '', name: '', email: '', phone: '', address: '', emergency_contact: '', nid_number: '',
+  blood_group: '', emergency_name: '', emergency_relation: '', permanent: true, expense_auto_approve: false,
   department_id: '', designation_id: '', branch_id: '', shift_id: '',
   joining_date: '', date_of_birth: '', employment_type: 'full_time', status: 'Active',
   basic_salary: '', house_rent: '', medical: '', transport: '', other_allowance: '',
@@ -14,6 +15,7 @@ const EMPTY = {
 };
 
 const STATUSES = ['Active', 'Inactive', 'Resigned'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 function takaOf(minor) {
   const v = Number(minor || 0) / 100;
@@ -69,6 +71,8 @@ function makeEditForm(d) {
   return {
     name: d.name || '', code: d.code || '', email: d.email || '', phone: d.phone || '',
     address: d.address || '', emergency_contact: d.emergency_contact || '', nid_number: d.nid_number || '',
+    blood_group: d.blood_group || '', emergency_name: d.emergency_name || '', emergency_relation: d.emergency_relation || '',
+    permanent: !!d.permanent, expense_auto_approve: !!d.expense_auto_approve,
     department_id: d.department_id ? String(d.department_id) : '',
     designation_id: d.designation_id ? String(d.designation_id) : '',
     branch_id: d.branch_id ? String(d.branch_id) : '',
@@ -137,6 +141,10 @@ export default function EmployeesPage() {
   const [editCustom, setEditCustom] = useState({});
   const [editNote, setEditNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [user, setUser] = useState(null);
+  const [showOrg, setShowOrg] = useState(false);
+  const isOwner = ['company_admin', 'superadmin'].includes(user?.role);
+  useEffect(() => { setUser(getUser()); }, []);
   const [showHistory, setShowHistory] = useState(false);
   const [historyKind, setHistoryKind] = useState('');
   const [historyRows, setHistoryRows] = useState([]);
@@ -216,6 +224,19 @@ export default function EmployeesPage() {
     finally { setSaving(false); }
   }
 
+  async function deleteEmployee() {
+    if (!confirm(t('confirmTrashEmployee'))) return;
+    try {
+      await api('/employees/' + detail.id, { method: 'DELETE' });
+      setDetail(null); load(); toast(t('moveToTrash'));
+    } catch (e) { toast(e.message, true); }
+  }
+  async function deleteOrg(kind, id) {
+    if (!confirm(t('confirmDelete'))) return;
+    try { await api(`/${kind}/${id}`, { method: 'DELETE' }); await loadMeta(); toast(t('moveToTrash')); }
+    catch (e) { toast(e.message, true); }
+  }
+
   async function patchStatus(next) {
     try {
       await api('/employees/' + detail.id, { method: 'PATCH', body: { status: next } });
@@ -282,6 +303,7 @@ export default function EmployeesPage() {
         title={t('employees')}
         subtitle={`${fmtNum(rows.length)} ${t('employees')}`}
         actions={<>
+          <button className="btn" onClick={() => setShowOrg(true)}>{t('manageOrg')}</button>
           <button className="btn" onClick={() => setShowHistory(true)}>{t('employeeHistory')}</button>
           <button className="btn" onClick={() => setShowCustom(true)}>{t('customFields')}</button>
           <button className="btn primary" onClick={() => setShowAdd(true)}>+ {t('addEmployee')}</button>
@@ -366,10 +388,33 @@ export default function EmployeesPage() {
             <div className="row3">
               <div className="field"><label>{t('bkashNumber')}</label><input value={form.bkash_number} onChange={set('bkash_number')} /></div>
               <div className="field"><label>{t('emergencyContact')}</label><input value={form.emergency_contact} onChange={set('emergency_contact')} /></div>
+              <div className="field"><label>{t('bloodGroup')}</label>
+                <select value={form.blood_group} onChange={set('blood_group')}><option value="">-</option>{BLOOD_GROUPS.map((g) => <option key={g}>{g}</option>)}</select>
+              </div>
+            </div>
+            <div className="row3">
+              <div className="field"><label>{t('emergencyName')}</label><input value={form.emergency_name} onChange={set('emergency_name')} /></div>
+              <div className="field"><label>{t('emergencyRelation')}</label><input value={form.emergency_relation} onChange={set('emergency_relation')} /></div>
               <div className="field"><label>{t('nidNumber')}</label><input value={form.nid_number} onChange={set('nid_number')} /></div>
             </div>
             <div className="row3">
               <div className="field"><label>{t('address')}</label><input value={form.address} onChange={set('address')} /></div>
+              <div className="field"><label>{t('permanentEmp')}</label>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
+                  <input type="checkbox" checked={!!form.permanent} onChange={set('permanent')} style={{ width: 'auto' }} />
+                  {t('permanentEmp')}
+                </label>
+              </div>
+              {isOwner && (
+                <div className="field"><label>{t('autoApproveExpenses')}</label>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
+                    <input type="checkbox" checked={!!form.expense_auto_approve} onChange={set('expense_auto_approve')} style={{ width: 'auto' }} />
+                    {t('autoApproved')}
+                  </label>
+                </div>
+              )}
+            </div>
+            <div className="row3">
               <div className="field"><label>{t('createLogin')}</label>
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
                   <input type="checkbox" checked={form.create_login} onChange={set('create_login')} style={{ width: 'auto' }} />
@@ -397,6 +442,27 @@ export default function EmployeesPage() {
               </div>
             )}
           </form>
+        </Modal>
+      )}
+
+      {showOrg && (
+        <Modal title={t('manageOrg')} onClose={() => setShowOrg(false)} wide>
+          <p className="sub" style={{ marginTop: 0 }}>{t('orgManageHint')}</p>
+          {[['branches', 'branches', 'newBranch', 'addBranch', meta.branches], ['departments', 'departments', 'newDepartment', 'addDept', meta.departments], ['designations', 'designations', 'newDesignation', 'addDesig', meta.designations]].map(([kind, listKey, promptKey, addKey, list]) => (
+            <div className="profile-section" key={kind}>
+              <h4>{t(listKey)} ({list.length})</h4>
+              <div className="pill-row" style={{ marginBottom: 10 }}>
+                {list.length === 0 && <span className="tiny muted">{t('noData')}</span>}
+                {list.map((d) => (
+                  <span key={d.id} className="badge b-grey" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    {d.name}
+                    <button type="button" title={t('moveToTrash')} onClick={() => deleteOrg(kind, d.id)} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit', padding: 0, lineHeight: 1 }}>✕</button>
+                  </span>
+                ))}
+              </div>
+              <button type="button" className="btn small" onClick={() => quickAddOrg(kind, promptKey, () => {})}>+ {t(addKey)}</button>
+            </div>
+          ))}
         </Modal>
       )}
 
@@ -490,6 +556,7 @@ export default function EmployeesPage() {
             {detail.status === 'Active' && <button className="btn small" onClick={() => patchStatus('Inactive')}>{t('deactivate')}</button>}
             {detail.status !== 'Active' && <button className="btn small" onClick={() => patchStatus('Active')}>{t('activateEmp')}</button>}
             {detail.status !== 'Resigned' && <button className="btn small reject" onClick={resign}>{t('resign')}</button>}
+            <button className="btn small reject" style={{ marginLeft: 'auto' }} onClick={deleteEmployee}>🗑 {t('deleteEmployee')}</button>
           </div>
 
           {tab === 'profile' && !editing && (
@@ -502,8 +569,11 @@ export default function EmployeesPage() {
                     <div className="kv"><span>{t('phone')}</span><b>{detail.phone || '—'}</b></div>
                     <div className="kv"><span>{t('dob')}</span><b>{detail.date_of_birth || '—'}</b></div>
                     <div className="kv"><span>{t('nidNumber')}</span><b>{detail.nid_number || '—'}</b></div>
-                    <div className="kv"><span>{t('emergencyContact')}</span><b>{detail.emergency_contact || '—'}</b></div>
+                    <div className="kv"><span>{t('bloodGroup')}</span><b>{detail.blood_group || '—'}</b></div>
+                    <div className="kv"><span>{t('emergencyContact')}</span><b>{detail.emergency_contact || '—'}{detail.emergency_relation ? ` (${detail.emergency_relation})` : ''}</b></div>
+                    <div className="kv"><span>{t('emergencyName')}</span><b>{detail.emergency_name || '—'}</b></div>
                     <div className="kv"><span>{t('address')}</span><b>{detail.address || '—'}</b></div>
+                    <div className="kv"><span>{t('permanentEmp')}</span><b>{detail.permanent ? t('active') : t('inactiveOnly')}</b></div>
                   </div>
                 </div>
                 <div className="profile-section">
@@ -597,6 +667,13 @@ export default function EmployeesPage() {
                 </div>
                 <div className="row3">
                   <div className="field"><label>{t('emergencyContact')}</label><input value={editForm.emergency_contact} onChange={setE('emergency_contact')} /></div>
+                  <div className="field"><label>{t('emergencyName')}</label><input value={editForm.emergency_name} onChange={setE('emergency_name')} /></div>
+                  <div className="field"><label>{t('emergencyRelation')}</label><input value={editForm.emergency_relation} onChange={setE('emergency_relation')} /></div>
+                </div>
+                <div className="row3">
+                  <div className="field"><label>{t('bloodGroup')}</label>
+                    <select value={editForm.blood_group} onChange={setE('blood_group')}><option value="">-</option>{BLOOD_GROUPS.map((g) => <option key={g}>{g}</option>)}</select>
+                  </div>
                   <div className="field" style={{ gridColumn: 'span 2' }}><label>{t('address')}</label><input value={editForm.address} onChange={setE('address')} /></div>
                 </div>
               </div>
@@ -623,7 +700,23 @@ export default function EmployeesPage() {
                   <div className="field"><label>{t('statusLabel')}</label><select value={editForm.status} onChange={setE('status')}>
                     {STATUSES.map((s) => <option key={s}>{s}</option>)}
                   </select></div>
-                  <div className="field" style={{ gridColumn: 'span 2' }}><label>{t('editHint')}</label><input value={editNote} onChange={(e) => setEditNote(e.target.value)} /></div>
+                  <div className="field"><label>{t('permanentEmp')}</label>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
+                      <input type="checkbox" checked={!!editForm.permanent} onChange={(e) => setEditForm({ ...editForm, permanent: e.target.checked })} style={{ width: 'auto' }} />
+                      {t('permanentEmp')}
+                    </label>
+                  </div>
+                  {isOwner && (
+                    <div className="field"><label>{t('autoApproveExpenses')}</label>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
+                        <input type="checkbox" checked={!!editForm.expense_auto_approve} onChange={(e) => setEditForm({ ...editForm, expense_auto_approve: e.target.checked })} style={{ width: 'auto' }} />
+                        {t('autoApproved')}
+                      </label>
+                    </div>
+                  )}
+                </div>
+                <div className="row3">
+                  <div className="field" style={{ gridColumn: 'span 3' }}><label>{t('editHint')}</label><input value={editNote} onChange={(e) => setEditNote(e.target.value)} /></div>
                 </div>
               </div>
               <div className="profile-section">
