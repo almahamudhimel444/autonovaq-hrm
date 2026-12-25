@@ -149,13 +149,21 @@ export default function BonusesPage() {
             </div>
             {form.mode === 'single' ? (
               <div className="field"><label>{t('employee')} *</label>
-                <select required value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: e.target.value })}>
-                  <option value="">-</option>{emps.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.code}) · {t('basic')} {fmtMoney(e.basic_salary_minor)}</option>)}
+                <select required value={form.employee_id} onChange={(e) => {
+                  const v = e.target.value;
+                  // "All employees" switches to bulk mode with everyone selected.
+                  if (v === '__all__') setForm({ ...form, mode: 'bulk', employee_id: '', employee_ids: emps.map((x) => x.id) });
+                  else setForm({ ...form, employee_id: v });
+                }}>
+                  <option value="">-</option>
+                  <option value="__all__">👥 {t('allEmployees')} ({emps.length}) — {t('bulkBonus')}</option>
+                  {emps.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.code}) · {t('basic')} {fmtMoney(e.basic_salary_minor)}</option>)}
                 </select>
+                <div className="tiny muted" style={{ marginTop: 4 }}>{t('bonusAllHint')}</div>
               </div>
             ) : (
               <div className="field">
-                <label>{t('selectEmployees')} *</label>
+                <label>{t('selectEmployees')} * — {form.employee_ids.length}/{emps.length}</label>
                 <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: '8px 10px' }}>
                   <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, padding: '4px 0', borderBottom: '1px solid var(--line)', marginBottom: 4 }}>
                     <input type="checkbox" style={{ width: 'auto' }} checked={emps.length > 0 && form.employee_ids.length === emps.length} onChange={toggleAll} />

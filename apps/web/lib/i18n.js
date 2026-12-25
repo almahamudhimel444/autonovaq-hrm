@@ -185,6 +185,7 @@ const en = {
   bulkBonus: 'Bulk bonus', eidBonus: 'Eid bonus', regularBonus: 'Monthly bonus', bonusKind: 'Bonus type',
   fixedBonus: 'Fixed amount', percentBonus: 'Percent of basic salary', percent: 'Percent (%)', amountOrPercent: 'Amount (৳) / Percent (%)',
   selectEmployees: 'Select employees', selectAll: 'Select all', bonusCalc: 'Bonus calculated on basic salary',
+  bonusAllHint: 'Choose "All employees" to give the same bonus to everyone, or pick 1 or more people in Bulk bonus.',
   // expenses
   autoApproveNote: 'Owner / partner expenses are approved automatically. Employees with owner permission also need no approval.',
   autoApproved: 'Auto-approved',
@@ -351,6 +352,7 @@ const bn = {
   bulkBonus: 'বাল্ক বোনাস', eidBonus: 'ঈদ বোনাস', regularBonus: 'মাসিক বোনাস', bonusKind: 'বোনাসের ধরন',
   fixedBonus: 'নির্দিষ্ট টাকা', percentBonus: 'মূল বেতনের শতাংশ', percent: 'শতাংশ (%)', amountOrPercent: 'টাকা (৳) / শতাংশ (%)',
   selectEmployees: 'কর্মী নির্বাচন করুন', selectAll: 'সবাইকে বাছুন', bonusCalc: 'বোনাস মূল বেতনের ওপর হিসাব হয়',
+  bonusAllHint: 'সবাইকে একই বোনাস দিতে "সব কর্মী" বাছুন, অথবা বাল্ক বোনাসে ১ বা একাধিক কর্মী বাছুন।',
   autoApproveNote: 'মালিক / পার্টনারের খরচ স্বয়ংক্রিয়ভাবে অনুমোদিত হয়। মালিকের অনুমতি পাওয়া কর্মীর খরচেও অনুমোদন লাগে না।',
   autoApproved: 'স্বয়ংক্রিয় অনুমোদিত',
   navExec: 'নির্বাহী', ceoPanel: 'সিইও প্যানেল', ceoTitle: 'সিইও প্যানেল',
