@@ -13,7 +13,7 @@ const DATASETS = {
 };
 
 export default function ReportsPage() {
-  const { t } = useT();
+  const { t, fmtMoney } = useT();
   const toast = useToast();
   const [type, setType] = useState('employee');
   const [cols, setCols] = useState(DATASETS.employee);
@@ -24,6 +24,8 @@ export default function ReportsPage() {
   const [saved, setSaved] = useState([]);
   const [saveName, setSaveName] = useState('');
   const [depts, setDepts] = useState([]);
+  const [taxYear, setTaxYear] = useState(String(new Date().getFullYear()));
+  const [tax, setTax] = useState(null);
 
   useEffect(() => { api('/saved-reports').then(setSaved); api('/departments').then(setDepts).catch(() => {}); }, []);
   function chooseType(v) { setType(v); setCols(DATASETS[v]); setResult(null); setFilter({ status: '', month: '', departmentId: '' }); }
@@ -48,6 +50,10 @@ export default function ReportsPage() {
     run(cfg);
   }
   async function delSaved(id) { await api('/saved-reports/' + id, { method: 'DELETE' }); setSaved(await api('/saved-reports')); }
+  async function loadTax() {
+    try { setTax(await api('/payroll/tax-certificate?year=' + taxYear)); }
+    catch (e) { toast(e.message, true); }
+  }
   function exportCsv() {
     if (!result) return;
     const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -113,6 +119,34 @@ export default function ReportsPage() {
           </div>
         </div>
       )}
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div><h3 style={{ margin: 0 }}>{t('taxCertificate')}</h3><div className="tiny muted">{t('taxCertificateNote')}</div></div>
+          <div className="pill-row">
+            <input type="number" value={taxYear} onChange={(e) => setTaxYear(e.target.value)} style={{ width: 90, border: '1px solid var(--line)', borderRadius: 8, padding: '7px 10px' }} />
+            <button className="btn primary small" onClick={loadTax}>{t('runReport')}</button>
+            {tax && <button className="btn small" onClick={() => window.print()}>{t('print')}</button>}
+          </div>
+        </div>
+        {tax && (
+          <div className="table-wrap" style={{ marginTop: 12 }}>
+            <div className="tiny muted" style={{ marginBottom: 6 }}>{tax.company?.name} · {tax.year}</div>
+            <table>
+              <thead><tr><th>{t('code')}</th><th>{t('employee')}</th><th>{t('designation')}</th><th className="right">{t('monthsPaid')}</th><th className="right">{t('gross')}</th><th className="right">{t('tax')}</th><th className="right">{t('pf')}</th><th className="right">{t('netPay')}</th></tr></thead>
+              <tbody>
+                {tax.rows.map((r) => (
+                  <tr key={r.employee_id}>
+                    <td className="mono">{r.code}</td><td><b>{r.name}</b></td><td>{r.designation_name || '-'}</td>
+                    <td className="right mono">{r.months}</td><td className="right mono">{fmtMoney(r.gross)}</td><td className="right mono">{fmtMoney(r.tax)}</td><td className="right mono">{fmtMoney(r.pf)}</td><td className="right mono">{fmtMoney(r.net)}</td>
+                  </tr>
+                ))}
+                {tax.rows.length === 0 && <tr><td colSpan={8} className="empty">{t('noData')}</td></tr>}
+                {tax.rows.length > 0 && <tr><td colSpan={4}><b>{t('total')}</b></td><td className="right mono"><b>{fmtMoney(tax.totals.gross)}</b></td><td className="right mono"><b>{fmtMoney(tax.totals.tax)}</b></td><td className="right mono"><b>{fmtMoney(tax.totals.pf)}</b></td><td className="right mono"><b>{fmtMoney(tax.totals.net)}</b></td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
       {result && (
         <div className="card table-wrap">
           <div className="toolbar" style={{ marginBottom: 8 }}><h3 style={{ fontSize: 16 }}>{result.rowCount} {t('rows')}</h3></div>

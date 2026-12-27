@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, dhakaMonth, toMinor, getSetting, csvResponse, workingDays } from '../util.js';
 import { canApprove, employeeForUser } from '../auth.js';
+import { notifyRole } from '../notify.js';
 
 const payroll = new Hono();
 
@@ -228,6 +229,11 @@ payroll.post('/payroll/runs/:id/pay', (c) => {
   run('UPDATE payroll_items SET paid_at = ? WHERE run_id = ? AND company_id = ?', now, id, cid);
   run("UPDATE payroll_runs SET status = 'Paid' WHERE id = ?", id);
   audit(cid, user.sub, 'payroll.markPaid', 'payroll_run', id, { month: runRow.month });
+  notifyRole(cid, ['employee'], {
+    type: 'payroll', title: `Salary paid · ${runRow.month}`,
+    body: 'Your salary is marked as paid. Open Payroll to view and print your payslip.',
+    link: '/app/payroll',
+  });
   return c.json(get('SELECT * FROM payroll_runs WHERE id = ?', id));
 });
 

@@ -1,7 +1,11 @@
 import { Hono } from 'hono';
+import { createHash, randomInt } from 'node:crypto';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, setSetting, dhakaDate } from '../util.js';
 import { hashPassword, checkPassword, issueToken, requireAuth, requireRole } from '../auth.js';
+import { queueMessage } from '../notify.js';
+
+const hashCode = (code) => createHash('sha256').update(String(code)).digest('hex');
 
 const auth = new Hono();
 
@@ -91,6 +95,39 @@ auth.post('/auth/login', async (c) => {
     token,
     user: { id: user.id, company_id: user.company_id, name: user.name, email: user.email, role: user.role },
   });
+});
+
+// ---- Password reset (6-digit code, valid 15 minutes) ----
+// No email/SMS provider is connected yet, so the code is written to the outbox
+// and returned as devCode for local use. Once a provider is set, send it by email.
+auth.post('/auth/forgot', async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!email) return c.json({ error: 'Email is required' }, 400);
+  const user = get('SELECT id, company_id, name, email FROM users WHERE email = ?', email);
+  if (!user) return c.json({ ok: true, message: 'If this email exists, a reset code was sent.' });
+  const code = String(randomInt(0, 1000000)).padStart(6, '0');
+  const expires = new Date(Date.now() + 15 * 60000).toISOString();
+  run('INSERT INTO password_resets (user_id, email, code, expires_at, created_at) VALUES (?,?,?,?,?)', user.id, email, hashCode(code), expires, nowIso());
+  queueMessage(user.company_id, 'email', email, 'Shunno HRM password reset', `Your password reset code is ${code}. It expires in 15 minutes.`);
+  return c.json({ ok: true, devCode: code, message: 'Email service is not connected yet. Use the code shown here.' });
+});
+
+auth.post('/auth/reset', async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const email = String(b.email || '').trim().toLowerCase();
+  const code = String(b.code || '').trim();
+  const password = String(b.password || '');
+  if (!email || !code || password.length < 6) return c.json({ error: 'Email, code and a password of at least 6 characters are required' }, 400);
+  const user = get('SELECT id, company_id, email FROM users WHERE email = ?', email);
+  if (!user) return c.json({ error: 'Invalid email or code' }, 400);
+  const row = get(`SELECT * FROM password_resets WHERE user_id = ? AND email = ? AND code = ? AND used_at IS NULL
+     AND expires_at > ? ORDER BY id DESC LIMIT 1`, user.id, email, hashCode(code), nowIso());
+  if (!row) return c.json({ error: 'Invalid or expired code' }, 400);
+  run('UPDATE users SET password_hash = ? WHERE id = ?', hashPassword(password), user.id);
+  run('UPDATE password_resets SET used_at = ? WHERE id = ?', nowIso(), row.id);
+  audit(user.company_id, user.id, 'auth.passwordReset', 'user', user.id, null);
+  return c.json({ ok: true });
 });
 
 auth.get('/auth/me', requireAuth, (c) => {

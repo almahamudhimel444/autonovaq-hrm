@@ -11,6 +11,7 @@ export default function ApprovalsPage() {
   const [rows, setRows] = useState([]);
   const [filter, setFilter] = useState('Pending');
   const [note, setNote] = useState({});
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   async function load() { try { setRows(await api('/approvals')); } catch (e) { toast(e.message, true); } }
   useEffect(() => { load(); }, []);
@@ -24,10 +25,29 @@ export default function ApprovalsPage() {
 
   const shown = rows.filter((r) => filter === 'All' || r.status === filter);
   const pendingCount = rows.filter((r) => r.status === 'Pending').length;
+  const shownPending = shown.filter((r) => r.status === 'Pending');
+
+  async function approveAll() {
+    if (!shownPending.length) return;
+    if (!confirm(`${t('approveAllConfirm')} (${shownPending.length})`)) return;
+    setBulkBusy(true);
+    let done = 0; const failed = [];
+    for (const r of shownPending) {
+      try {
+        await api('/approvals/decide', { method: 'POST', body: { type: r.type, id: r.id, decision: 'Approved', note: note[r.key] || '' } });
+        done++;
+      } catch (e) { failed.push(`${r.employee_name}: ${e.message}`); }
+    }
+    setBulkBusy(false);
+    toast(failed.length ? `${t('saved')}: ${done}, ${t('failed')}: ${failed.length} — ${failed[0]}` : `${t('saved')}: ${done}`, failed.length > 0);
+    load();
+  }
 
   return (
     <>
-      <PageHead title={t('approvalsInbox')} subtitle={`${pendingCount} ${t('pending')}`} />
+      <PageHead title={t('approvalsInbox')} subtitle={`${pendingCount} ${t('pending')}`} actions={shownPending.length > 0 && (
+        <button className="btn primary" onClick={approveAll} disabled={bulkBusy}>{bulkBusy ? '...' : `${t('approveAll')} (${shownPending.length})`}</button>
+      )} />
       <div className="tabs">
         {['Pending', 'Approved', 'Rejected', 'All'].map((f) => (
           <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{t(f.toLowerCase()) || f}</button>

@@ -6,11 +6,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { api, getUser, clearSession, getToken } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useTheme } from '@/lib/theme';
+import { SearchBox, Bell, Assistant } from '@/components/topbar-tools';
 
 const ADMIN_NAV = [
   { group: 'navMain', items: [['dashboard', '/app', '🏠']] },
   { group: 'navManage', items: [
     ['employees', '/app/employees', '👥'],
+    ['orgChart', '/app/org-chart', '🏢'],
     ['attendance', '/app/attendance', '📍'],
     ['leave', '/app/leave', '🌴'],
     ['payroll', '/app/payroll', '💰'],
@@ -22,6 +24,7 @@ const ADMIN_NAV = [
     ['onboarding', '/app/onboarding', '🧩'],
     ['recruitment', '/app/recruitment', '🧑‍💼'],
     ['performance', '/app/performance', '📈'],
+    ['trainings', '/app/trainings', '🎓'],
     ['assets', '/app/assets', '💻'],
     ['recognition', '/app/recognition', '🏅'],
     ['enps', '/app/enps', '🗳️'],
@@ -44,6 +47,7 @@ const EMPLOYEE_NAV = [
     ['notices', '/app/notices', '📢'],
     ['recognition', '/app/recognition', '🏅'],
     ['enps', '/app/enps', '🗳️'],
+    ['trainings', '/app/trainings', '🎓'],
   ] },
 ];
 
@@ -129,7 +133,10 @@ export default function AppLayout({ children }) {
       <div className="main">
         <header className="topbar">
           <button className="btn small menu-btn" onClick={() => setMenuOpen(true)}>☰</button>
+          <SearchBox t={t} />
           <div className="spacer" />
+          <Assistant t={t} />
+          <Bell t={t} pathname={pathname} />
           <button className="icon-btn" onClick={toggleTheme} title={theme === 'dark' ? t('lightMode') : t('darkMode')} aria-label={t('theme')}>
             {theme === 'dark' ? '☀️' : '🌙'}
           </button>

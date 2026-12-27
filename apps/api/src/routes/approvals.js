@@ -4,8 +4,23 @@ import { nowIso, audit, dhakaMonth, workingDays, getSetting } from '../util.js';
 import { canApprove, employeeForUser } from '../auth.js';
 import { applyApprovedLeave } from './leave.js';
 import { lateMinutesFor, earlyMinutesFor } from './attendance.js';
+import { notifyEmployee } from '../notify.js';
 
 const approvals = new Hono();
+
+const DECISION_LABELS = {
+  leave: 'Leave request', attendance_correction: 'Attendance correction', expense: 'Expense request',
+  advance: 'Advance salary request', loan: 'Loan request', bonus: 'Bonus',
+};
+function notifyDecision(cid, type, row, decision, note) {
+  const label = DECISION_LABELS[type] || type;
+  notifyEmployee(cid, row.employee_id, {
+    type: 'approval',
+    title: `${label} ${decision.toLowerCase()}`,
+    body: note || null,
+    link: '/app/approvals',
+  });
+}
 
 function balanceFor(cid, employeeId, leaveTypeId, year) {
   let row = get('SELECT * FROM leave_balances WHERE company_id = ? AND employee_id = ? AND leave_type_id = ? AND year = ?',
@@ -117,6 +132,7 @@ approvals.post('/approvals/decide', async (c) => {
           applyApprovedLeave(cid, r, actor);
         }
         audit(cid, actor, `leave.${decision.toLowerCase()}`, 'leave_request', id, { note });
+        notifyDecision(cid, 'leave', r, decision, note);
         return { ok: true };
       }
 
@@ -143,6 +159,7 @@ approvals.post('/approvals/decide', async (c) => {
             cid, r.employee_id, r.date, ci, co, status, 'correction', note || r.reason, late, early, now);
         }
         audit(cid, actor, `attendanceCorrection.${decision.toLowerCase()}`, 'attendance_correction', id, { note });
+        notifyDecision(cid, 'attendance_correction', r, decision, note);
         return { ok: true };
       }
 
@@ -153,6 +170,7 @@ approvals.post('/approvals/decide', async (c) => {
         run('UPDATE expense_requests SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?',
           decision, actor, now, note, id);
         audit(cid, actor, `expense.${decision.toLowerCase()}`, 'expense_request', id, { note });
+        notifyDecision(cid, 'expense', r, decision, note);
         return { ok: true };
       }
 
@@ -162,6 +180,7 @@ approvals.post('/approvals/decide', async (c) => {
         if (r.status !== 'Pending') throw new Error('Already decided');
         run('UPDATE advance_salaries SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?', decision, actor, now, id);
         audit(cid, actor, `advance.${decision.toLowerCase()}`, 'advance_salary', id, { note });
+        notifyDecision(cid, 'advance', r, decision, note);
         return { ok: true };
       }
 
@@ -171,6 +190,7 @@ approvals.post('/approvals/decide', async (c) => {
         if (r.status !== 'Pending') throw new Error('Already decided');
         run('UPDATE employee_loans SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?', decision, actor, now, id);
         audit(cid, actor, `loan.${decision.toLowerCase()}`, 'employee_loan', id, { note });
+        notifyDecision(cid, 'loan', r, decision, note);
         return { ok: true };
       }
 
@@ -191,6 +211,7 @@ approvals.post('/approvals/decide', async (c) => {
         run('UPDATE bonuses SET status = ?, approved_by = CASE WHEN ?=1 THEN ? ELSE NULL END, approved_at = CASE WHEN ?=1 THEN ? ELSE NULL END WHERE id = ?',
           decision, decision === 'Approved' ? 1 : 0, actor, decision === 'Approved' ? 1 : 0, now, id);
         audit(cid, actor, `bonus.${decision.toLowerCase()}`, 'bonus', id, { note });
+        notifyDecision(cid, 'bonus', r, decision, note);
         return { ok: true };
       }
 

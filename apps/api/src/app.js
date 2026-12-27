@@ -11,6 +11,7 @@ import engagement from './routes/engagement.js';
 import misc from './routes/misc.js';
 import trash from './routes/trash.js';
 import ceo from './routes/ceo.js';
+import extra from './routes/extra.js';
 import { requireAuth } from './auth.js';
 
 const app = new Hono();
@@ -32,6 +33,8 @@ api.route('/platform', platform);
 const tenant = new Hono();
 tenant.use('*', requireAuth);
 tenant.route('/', org);
+// extra defines /employees/export and /employees/import, so it must come before the /employees/:id route
+tenant.route('/', extra);
 tenant.route('/', employees);
 tenant.route('/', attendance);
 tenant.route('/', leave);

@@ -51,7 +51,10 @@ export default function LoginPage() {
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="saikat@shunnohrm.com" />
           </div>
           <div className="field">
-            <label>{t('password')}</label>
+            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>{t('password')}</span>
+              <Link href="/forgot-password" style={{ color: 'var(--teal)', fontWeight: 600, fontSize: 12.5 }}>{t('forgotPassword')}</Link>
+            </label>
             <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••" />
           </div>
           <button className="btn primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>

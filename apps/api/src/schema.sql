@@ -530,3 +530,52 @@ CREATE TABLE IF NOT EXISTS login_history (
   email TEXT,
   at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  type TEXT NOT NULL DEFAULT 'info',
+  title TEXT NOT NULL,
+  body TEXT,
+  link TEXT,
+  read_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER,
+  channel TEXT NOT NULL DEFAULT 'email',
+  to_addr TEXT NOT NULL,
+  subject TEXT,
+  body TEXT,
+  status TEXT NOT NULL DEFAULT 'queued',
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  email TEXT NOT NULL,
+  code TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS trainings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL,
+  employee_id INTEGER,
+  title TEXT NOT NULL,
+  provider TEXT,
+  start_date TEXT,
+  end_date TEXT,
+  hours REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'Planned',
+  certificate_no TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL
+);

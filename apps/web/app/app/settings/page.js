@@ -119,6 +119,84 @@ function PayrollSettings({ t, toast }) {
   );
 }
 
+function BackupPanel({ t, toast }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  async function download() {
+    try {
+      const data = await api('/system/backup');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `shunno-hrm-backup-${data.company?.slug || 'company'}.json`;
+      a.click();
+      toast(t('saved'));
+    } catch (e) { toast(e.message, true); }
+  }
+  async function restoreFile(e) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!confirm(t('restoreConfirm'))) return;
+    setBusy(true); setResult(null);
+    try {
+      const data = JSON.parse(await f.text());
+      const res = await api('/system/restore', { method: 'POST', body: { data, confirm: true } });
+      setResult(res);
+      toast(t('restoreDone'));
+    } catch (err) { toast(err.message, true); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="card" style={{ maxWidth: 620 }}>
+      <h3>{t('backupTitle')}</h3>
+      <p className="sub">{t('backupNote')}</p>
+      <div className="pill-row" style={{ marginTop: 10, alignItems: 'center' }}>
+        <button className="btn primary" onClick={download} disabled={busy}>{t('downloadBackup')}</button>
+        <label className="btn" style={{ cursor: 'pointer' }}>
+          {busy ? '...' : t('restoreBackup')}
+          <input type="file" accept="application/json,.json" onChange={restoreFile} style={{ display: 'none' }} />
+        </label>
+      </div>
+      {result && (
+        <div style={{ marginTop: 12 }}>
+          <div className="badge b-green">{t('restoreDone')}</div>
+          <div className="tiny muted" style={{ marginTop: 6 }}>
+            {Object.entries(result.restored || {}).map(([k, v]) => `${k}: ${v}`).join(' · ')}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OutboxPanel({ t, toast }) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { api('/outbox').then(setRows).catch((e) => toast(e.message, true)); }, []);
+  return (
+    <div className="card table-wrap">
+      <h3>{t('messageOutbox')}</h3>
+      <p className="sub">{t('outboxNote')}</p>
+      <table style={{ marginTop: 10 }}>
+        <thead><tr><th>{t('date')}</th><th>{t('channel')}</th><th>{t('to')}</th><th>{t('subject')}</th><th>{t('message')}</th><th>{t('status')}</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td className="mono tiny">{r.created_at?.slice(0, 19).replace('T', ' ')}</td>
+              <td><span className="badge b-blue">{r.channel}</span></td>
+              <td className="tiny">{r.to_addr}</td>
+              <td className="tiny">{r.subject || '-'}</td>
+              <td className="tiny muted">{String(r.body || '').slice(0, 90)}</td>
+              <td><span className="badge b-amber">{r.status}</span></td>
+            </tr>
+          ))}
+          {rows.length === 0 && <tr><td colSpan={6} className="empty">{t('noData')}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const { t } = useT();
   const toast = useToast();
@@ -142,7 +220,7 @@ export default function SettingsPage() {
     <>
       <PageHead title={t('settings')} />
       <div className="tabs">
-        {[['companyProfile', 'companyProfile'], ['org', 'orgSetup'], ['payrollSettings', 'payrollSettings'], ['auditLogs', 'auditLogs'], ['loginHistory', 'loginHistory']].map(([k, lbl]) => (
+        {[['companyProfile', 'companyProfile'], ['org', 'orgSetup'], ['payrollSettings', 'payrollSettings'], ['backup', 'backupTitle'], ['outbox', 'messageOutbox'], ['auditLogs', 'auditLogs'], ['loginHistory', 'loginHistory']].map(([k, lbl]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t(lbl)}</button>
         ))}
       </div>
@@ -162,6 +240,8 @@ export default function SettingsPage() {
       )}
       {tab === 'org' && <OrgPanel t={t} toast={toast} />}
       {tab === 'payrollSettings' && <PayrollSettings t={t} toast={toast} />}
+      {tab === 'backup' && <BackupPanel t={t} toast={toast} />}
+      {tab === 'outbox' && <OutboxPanel t={t} toast={toast} />}
       {tab === 'auditLogs' && (
         <div className="card table-wrap">
           <table>

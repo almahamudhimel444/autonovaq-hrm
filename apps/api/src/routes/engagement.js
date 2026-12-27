@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, dhakaDate, dhakaMonth } from '../util.js';
 import { employeeForUser, canApprove } from '../auth.js';
+import { notify, notifyEmployee, notifyRole } from '../notify.js';
 
 const engagement = new Hono();
 
@@ -185,6 +186,9 @@ engagement.post('/notices', async (c) => {
   const r = run('INSERT INTO notices (company_id, title, body, branch_id, important, created_by, created_at) VALUES (?,?,?,?,?,?,?)',
     cid, b.title, b.body, b.branch_id || null, b.important ? 1 : 0, user.sub, nowIso());
   audit(cid, user.sub, 'notice.create', 'notice', r.id, { title: b.title });
+  notifyRole(cid, ['ceo', 'company_admin', 'hr_manager', 'branch_manager', 'accountant', 'employee'], {
+    type: 'notice', title: 'New notice', body: b.title, link: '/app/notices',
+  }, user.sub);
   return c.json(get('SELECT * FROM notices WHERE id = ?', r.id));
 });
 
@@ -252,6 +256,9 @@ engagement.post('/tickets', async (c) => {
   const r = run('INSERT INTO tickets (company_id, employee_id, category, subject, body, priority, status, created_at) VALUES (?,?,?,?,?,?,?,?)',
     cid, emp?.id || Number(b.employee_id) || 0, b.category || 'Other', b.subject, b.body, b.priority || 'Normal', 'Open', nowIso());
   audit(cid, user.sub, 'ticket.create', 'ticket', r.id, { subject: b.subject });
+  notifyRole(cid, ['ceo', 'company_admin', 'hr_manager'], {
+    type: 'ticket', title: 'New help desk ticket', body: `${emp?.name || 'Employee'} · ${b.subject}`, link: '/app/helpdesk',
+  }, user.sub);
   return c.json(get('SELECT * FROM tickets WHERE id = ?', r.id));
 });
 
@@ -278,6 +285,11 @@ engagement.post('/tickets/:id/replies', async (c) => {
     cid, id, user.sub, b.body, nowIso());
   if (canApprove(user.role) && ticket.status === 'Open') {
     run("UPDATE tickets SET status = 'In Progress' WHERE id = ?", id);
+  }
+  if (canApprove(user.role)) {
+    notifyEmployee(cid, ticket.employee_id, { type: 'ticket', title: 'Help desk reply', body: `${ticket.subject}: ${String(b.body).slice(0, 120)}`, link: '/app/helpdesk' });
+  } else {
+    notifyRole(cid, ['ceo', 'company_admin', 'hr_manager'], { type: 'ticket', title: 'New ticket reply', body: ticket.subject, link: '/app/helpdesk' }, user.sub);
   }
   return c.json({ ok: true });
 });

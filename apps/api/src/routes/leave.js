@@ -3,6 +3,7 @@ import { all, get, run, tx } from '../db.js';
 import { nowIso, audit, dhakaDate, dhakaMonth, workingDays, getSetting } from '../util.js';
 import { employeeForUser, canApprove } from '../auth.js';
 import { refreshDraftPayrollForEmployee } from './payroll.js';
+import { notifyRole } from '../notify.js';
 
 const leave = new Hono();
 
@@ -112,6 +113,11 @@ leave.post('/leave/apply', async (c) => {
   const r = run(`INSERT INTO leave_requests (company_id, employee_id, leave_type_id, from_date, to_date, days, pay_type, reason, status, created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?)`, cid, employeeId, lt.id, b.from_date, b.to_date, days, payType, b.reason || null, 'Pending', nowIso());
   audit(cid, user.sub, 'leave.apply', 'leave_request', r.id, { days, type: lt.name, payType });
+  notifyRole(cid, ['ceo', 'company_admin', 'hr_manager'], {
+    type: 'leave', title: 'New leave request',
+    body: `${target.name} · ${lt.name} (${days} day(s), ${payType})`,
+    link: '/app/approvals',
+  }, user.sub);
   return c.json(get('SELECT * FROM leave_requests WHERE id = ?', r.id));
 });
 

@@ -148,6 +148,12 @@ export default function EmployeesPage() {
   const [showHistory, setShowHistory] = useState(false);
   const [historyKind, setHistoryKind] = useState('');
   const [historyRows, setHistoryRows] = useState([]);
+  const [probations, setProbations] = useState([]);
+  const [showImport, setShowImport] = useState(false);
+  const [importCsv, setImportCsv] = useState('');
+  const [importResult, setImportResult] = useState(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const canManage = ['ceo', 'company_admin', 'superadmin', 'hr_manager'].includes(user?.role);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const setE = (k) => (e) => setEditForm({ ...editForm, [k]: e.target.value });
@@ -168,6 +174,38 @@ export default function EmployeesPage() {
     setCustomFields(cf);
   }
   useEffect(() => { load(); loadMeta(); }, []);
+  useEffect(() => {
+    if (canManage) api('/probations').then(setProbations).catch(() => {});
+  }, [canManage]);
+
+  async function confirmProbation(p) {
+    if (!confirm(`${t('confirmProbationAsk')}: ${p.name}?`)) return;
+    try {
+      await api(`/employees/${p.id}/confirm-probation`, { method: 'POST', body: {} });
+      toast(t('saved'));
+      setProbations(await api('/probations'));
+      load();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function exportEmployees() {
+    try {
+      const csv = await api('/employees/export');
+      const blob = new Blob([typeof csv === 'string' ? csv : JSON.stringify(csv)], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'employees.csv'; a.click();
+    } catch (e) { toast(e.message, true); }
+  }
+  async function importEmployees(e) {
+    e.preventDefault();
+    setImportBusy(true); setImportResult(null);
+    try {
+      const res = await api('/employees/import', { method: 'POST', body: { csv: importCsv } });
+      setImportResult(res);
+      toast(`${t('saved')}: ${res.created}` + (res.skipped.length ? `, ${t('skipped')}: ${res.skipped.length}` : ''));
+      load(); loadMeta();
+      if (res.created > 0) setImportCsv('');
+    } catch (e) { toast(e.message, true); }
+    finally { setImportBusy(false); }
+  }
   useEffect(() => { const id = setTimeout(load, 250); return () => clearTimeout(id); }, [q, status, deptFilter, branchFilter]);
   useEffect(() => {
     if (!showHistory) return;
@@ -303,12 +341,30 @@ export default function EmployeesPage() {
         title={t('employees')}
         subtitle={`${fmtNum(rows.length)} ${t('employees')}`}
         actions={<>
+          {canManage && <button className="btn" onClick={exportEmployees}>⬇ CSV</button>}
+          {canManage && <button className="btn" onClick={() => { setImportResult(null); setShowImport(true); }}>⬆ {t('importCsv')}</button>}
           <button className="btn" onClick={() => setShowOrg(true)}>{t('manageOrg')}</button>
           <button className="btn" onClick={() => setShowHistory(true)}>{t('employeeHistory')}</button>
           <button className="btn" onClick={() => setShowCustom(true)}>{t('customFields')}</button>
           <button className="btn primary" onClick={() => setShowAdd(true)}>+ {t('addEmployee')}</button>
         </>}
       />
+      {canManage && probations.length > 0 && (
+        <div className="card" style={{ marginBottom: 14, borderLeft: '4px solid var(--amber, #d97706)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <b>⏳ {t('probationReminders')} ({probations.length})</b>
+            <span className="tiny muted">{t('probationNote')}</span>
+          </div>
+          <div className="pill-row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+            {probations.map((p) => (
+              <span key={p.id} className={`badge ${p.due ? 'b-amber' : 'b-grey'}`} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                {p.name}{p.probation_end ? ` · ${p.probation_end}` : ''}{p.days_left !== null ? ` (${p.days_left >= 0 ? p.days_left + 'd' : Math.abs(p.days_left) + 'd ' + t('overdue')})` : ''}
+                <button className="btn small approve" onClick={() => confirmProbation(p)}>{t('confirm')}</button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="toolbar">
         <input placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 200 }} />
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -800,6 +856,34 @@ export default function EmployeesPage() {
               </div>
             ) : <div className="empty">...</div>
           )}
+        </Modal>
+      )}
+      {showImport && (
+        <Modal title={t('importCsv')} onClose={() => setShowImport(false)} wide footer={<>
+          <button className="btn" onClick={() => setShowImport(false)}>{t('close')}</button>
+          <button className="btn primary" form="importEmpForm" disabled={importBusy || !importCsv.trim()}>{importBusy ? '...' : t('importCsv')}</button>
+        </>}>
+          <form id="importEmpForm" onSubmit={importEmployees}>
+            <div className="field">
+              <label>{t('csvFile')}</label>
+              <input type="file" accept=".csv,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setImportCsv(await f.text()); }} />
+            </div>
+            <div className="field">
+              <label>{t('csvPaste')}</label>
+              <textarea rows={7} value={importCsv} onChange={(e) => setImportCsv(e.target.value)} placeholder={'name,email,phone,department,designation,branch,basic_salary\nKarim Ahmed,karim@shunnohrm.com,01712345678,Developer,Developer,Head Office,50000'} style={{ width: '100%', border: '1px solid var(--line)', borderRadius: 8, padding: 8, fontFamily: 'monospace', fontSize: 12.5 }} />
+            </div>
+            <div className="tiny muted">{t('csvHint')}</div>
+            {importResult && (
+              <div style={{ marginTop: 10 }}>
+                <div className="badge b-green">{t('imported')}: {importResult.created}</div>
+                {importResult.skipped?.length > 0 && (
+                  <div style={{ marginTop: 6 }}>
+                    {importResult.skipped.map((s, i) => <div key={i} className="tiny" style={{ color: 'var(--red, #b91c1c)' }}>{t('row')} {s.row}{s.name ? ` (${s.name})` : ''}: {s.reason}</div>)}
+                  </div>
+                )}
+              </div>
+            )}
+          </form>
         </Modal>
       )}
     </>
