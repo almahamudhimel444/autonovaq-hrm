@@ -19,7 +19,7 @@ Web Admin panel + Employee self-service portal. Bangla / English, light theme de
 
 ## 3. Repository Layout
 ```
-autonovaq-hrm/
+shunno-hrm/
   ARCHITECTURE.md
   README.md
   apps/
@@ -83,4 +83,4 @@ bonuses flow in automatically. Processing writes an audit log. No automatic paym
 - API → Cloudflare Worker (`hono` app already framework-agnostic), D1 binding replaces `db.js`.
 - Files → R2 binding through a small storage adapter; permission-checked download route.
 - Web → Cloudflare Pages / Workers with `next-on-pages`.
-- Domain: `hrm.autonovaq.com`. Credentials are supplied separately, never committed.
+- Domain: `hrm.shunnohrm.com`. Credentials are supplied separately, never committed.

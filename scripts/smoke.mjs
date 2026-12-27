@@ -16,7 +16,7 @@ function ok(name, cond, extra = '') {
 }
 
 const logins = {};
-for (const [k, email, pw] of [['admin', 'admin@autonovaq.com', 'admin123'], ['emp', 'employee@autonovaq.com', 'emp123'], ['beta', 'beta@autonovaq.com', 'beta123'], ['super', 'superadmin@autonovaq.com', 'super123']]) {
+for (const [k, email, pw] of [['admin', 'admin@shunnohrm.com', 'admin123'], ['emp', 'employee@shunnohrm.com', 'emp123'], ['beta', 'beta@shunnohrm.com', 'beta123'], ['super', 'superadmin@shunnohrm.com', 'super123']]) {
   const r = await call('/auth/login', { method: 'POST', body: { email, password: pw } });
   logins[k] = r.data.token;
   ok('login ' + k, r.status === 200 && !!r.data.token);
@@ -33,7 +33,7 @@ ok('tenant isolation employees', (await call('/employees', { token: B })).data.e
 
 const betaEmps = await call('/employees', { token: B });
 ok('beta has own employees only', betaEmps.data.length === 1 && betaEmps.data[0].code === 'BET-0001');
-// beta cannot read AutoNovaQ employee
+// beta cannot read a Shunno HRM employee
 const crossRead = await call('/employees/' + emps.data[0].id, { token: B });
 ok('cross-tenant read blocked', crossRead.status === 404, String(crossRead.status));
 

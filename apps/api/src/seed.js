@@ -119,7 +119,7 @@ const DESIG_ORDER = [
 ];
 
 function seed() {
-  if (get('SELECT id FROM users WHERE email = ?', 'saikat@autonovaq.com')) {
+  if (get('SELECT id FROM users WHERE email = ?', 'saikat@shunnohrm.com')) {
     console.log('Seed already present.');
     return;
   }
@@ -127,13 +127,13 @@ function seed() {
 
   // Superadmin
   run("INSERT INTO users (company_id, name, email, password_hash, role, status, created_at) VALUES (NULL,?,?,?,?,?,?)",
-    'Shunno Super Admin', 'superadmin@autonovaq.com', hashPassword('super123'), 'superadmin', 'active', nowIso());
+    'Shunno Super Admin', 'superadmin@shunnohrm.com', hashPassword('super123'), 'superadmin', 'active', nowIso());
 
   // Company 1
-  const cid = provisionCompany('Shunno Ltd', 'saikat@autonovaq.com', '0222334455');
+  const cid = provisionCompany('Shunno Ltd', 'saikat@shunnohrm.com', '0222334455');
   run('UPDATE companies SET plan_id = (SELECT id FROM plans WHERE code = ?) WHERE id = ?', 'growth', cid);
   setSetting(cid, 'companyProfile', {
-    name: 'Shunno Ltd', email: 'hr@autonovaq.com', phone: '0222334455', address: 'Gulshan-2, Dhaka 1212, Bangladesh',
+    name: 'Shunno Ltd', email: 'hr@shunnohrm.com', phone: '0222334455', address: 'Gulshan-2, Dhaka 1212, Bangladesh',
   });
 
   // Clean default departments / designations, then add the real org setup.
@@ -219,7 +219,7 @@ function seed() {
     }
     const permanent = nonPermanent.has(e.slug) ? 0 : 1;
     const id = addEmployee(cid, {
-      code, name: e.name, email: `${e.slug}@autonovaq.com`, phone: `017${String(10000000 + idx * 111111).slice(0, 8)}`,
+      code, name: e.name, email: `${e.slug}@shunnohrm.com`, phone: `017${String(10000000 + idx * 111111).slice(0, 8)}`,
       address: pick(ADDRESSES), emergency: `018${String(20000000 + idx * 123456).slice(0, 8)}`,
       department_id: dId(e.dept), designation_id: gId(e.desig), branch_id: e.branch, shift_id: shiftId,
       joining_date: joining, dob, basic: e.basic, house: e.house, medical: e.medical, transport: e.transport,
@@ -227,9 +227,9 @@ function seed() {
       blood_group: pick(BLOOD), emergency_name: pick(EMERGENCY_NAMES), emergency_relation: pick(RELATIONS),
       permanent, expense_auto_approve: e.autoApprove,
     });
-    const userId = addUser(cid, e.name, `${e.slug}@autonovaq.com`, e.pass, e.role, id);
+    const userId = addUser(cid, e.name, `${e.slug}@shunnohrm.com`, e.pass, e.role, id);
     emps.push({
-      id, userId, code, name: e.name, email: `${e.slug}@autonovaq.com`, slug: e.slug, role: e.role,
+      id, userId, code, name: e.name, email: `${e.slug}@shunnohrm.com`, slug: e.slug, role: e.role,
       deptId: dId(e.dept), desigId: gId(e.desig), dept: e.dept, desig: e.desig, branchId: e.branch,
       joining, dob, basicMinor: toMinor(e.basic), houseMinor: toMinor(e.house), medicalMinor: toMinor(e.medical),
       transportMinor: toMinor(e.transport), permanent,
@@ -680,8 +680,8 @@ function seed() {
   // -------------------------------------------------------------------------
   // Second tenant for isolation demo
   // -------------------------------------------------------------------------
-  const c2 = provisionCompany('Beta Textiles Ltd', 'beta@autonovaq.com', '0299887766');
-  addUser(c2, 'Beta Admin', 'beta@autonovaq.com', 'beta123', 'company_admin', null);
+  const c2 = provisionCompany('Beta Textiles Ltd', 'beta@shunnohrm.com', '0299887766');
+  addUser(c2, 'Beta Admin', 'beta@shunnohrm.com', 'beta123', 'company_admin', null);
   const b2branch = get('SELECT id FROM branches WHERE company_id = ?', c2).id;
   const b2shift = get('SELECT id FROM shifts WHERE company_id = ?', c2).id;
   const b2dept = get('SELECT id FROM departments WHERE company_id = ?', c2).id;
@@ -695,12 +695,12 @@ function seed() {
 
   console.log('Seed complete.');
   console.log('Logins:');
-  console.log('  saikat@autonovaq.com / ceo123          (CEO — CEO Panel + admin power)');
-  console.log('  shahadat@autonovaq.com / admin123      (CTO — admin power)');
-  console.log('  rokknuzzaman@autonovaq.com / admin123  (CMO — admin power)');
-  console.log('  rasel@autonovaq.com / emp123           (Employee self-service)');
-  console.log('  superadmin@autonovaq.com / super123    (Platform admin)');
-  console.log('  beta@autonovaq.com / beta123           (Second tenant)');
+  console.log('  saikat@shunnohrm.com / ceo123          (CEO — CEO Panel + admin power)');
+  console.log('  shahadat@shunnohrm.com / admin123      (CTO — admin power)');
+  console.log('  rokknuzzaman@shunnohrm.com / admin123  (CMO — admin power)');
+  console.log('  rasel@shunnohrm.com / emp123           (Employee self-service)');
+  console.log('  superadmin@shunnohrm.com / super123    (Platform admin)');
+  console.log('  beta@shunnohrm.com / beta123           (Second tenant)');
   console.log(`Employees: ${emps.length} | Attendance rows: ${get('SELECT COUNT(*) AS n FROM attendance WHERE company_id = ?', cid).n} | Payroll runs: ${get('SELECT COUNT(*) AS n FROM payroll_runs WHERE company_id = ?', cid).n}`);
 }
 

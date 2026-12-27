@@ -22,10 +22,12 @@ Open http://127.0.0.1:3000
 ### Demo logins
 | Role | Email | Password |
 |---|---|---|
-| Company Admin | admin@autonovaq.com | admin123 |
-| Employee (self-service) | employee@autonovaq.com | emp123 |
-| Super Admin (platform) | superadmin@autonovaq.com | super123 |
-| Second tenant admin | beta@autonovaq.com | beta123 |
+| CEO (admin power) | saikat@shunnohrm.com | ceo123 |
+| CTO (admin power) | shahadat@shunnohrm.com | admin123 |
+| CMO (admin power) | rokknuzzaman@shunnohrm.com | admin123 |
+| Employee (self-service) | rasel@shunnohrm.com | emp123 |
+| Super Admin (platform) | superadmin@shunnohrm.com | super123 |
+| Second tenant admin | beta@shunnohrm.com | beta123 |
 
 ## Environment
 Copy `.env.example` values as needed. Defaults work for localhost without a `.env` file.

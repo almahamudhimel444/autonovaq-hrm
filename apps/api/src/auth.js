@@ -2,7 +2,7 @@ import { sign, verify } from 'hono/jwt';
 import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { get } from './db.js';
 
-export const JWT_SECRET = process.env.JWT_SECRET || 'autonovaq-hrm-dev-secret-change-me';
+export const JWT_SECRET = process.env.JWT_SECRET || 'shunno-hrm-dev-secret-change-me';
 
 export function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');

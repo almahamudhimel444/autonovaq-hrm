@@ -22,7 +22,7 @@ app.use('*', cors({
   credentials: true,
 }));
 
-app.get('/health', (c) => c.json({ ok: true, service: 'autonovaq-hrm-api' }));
+app.get('/health', (c) => c.json({ ok: true, service: 'shunno-hrm-api' }));
 
 const api = new Hono();
 api.route('/', authRoutes);
